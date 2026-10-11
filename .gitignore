@@ -1,0 +1,10 @@
+# Environment variables and credentials
+.env
+.env.*
+
+# Logs
+*.log
+
+# Temporary test artifacts
+cookies*.txt
+temp_*.html

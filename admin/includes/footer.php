@@ -1,0 +1,69 @@
+            <!-- Standardized Footer -->
+            <footer class="max-w-7xl mx-auto w-full mt-12 pt-6 pb-6 border-t border-slate-200/80 text-center text-xs text-slate-400 no-print flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span class="font-bold text-slate-700" data-i18n="brand_name"><?php echo t('brand_name'); ?></span>
+                <span>•</span>
+                <span data-i18n="powered_by"><?php echo t('powered_by'); ?></span>
+              </div>
+              <div class="flex items-center gap-4">
+                <a href="../school/school-profile.html" class="hover:text-slate-600 transition-colors">Platform Administration</a>
+              </div>
+            </footer>
+          </main>
+        </div> <!-- End main-wrapper -->
+      </div> <!-- End flex h-screen -->
+    </div> <!-- End app-shell -->
+
+  <!-- Central Scripts -->
+  <script src="../assets/js/toast.js?v=<?php echo @filemtime(__DIR__ . '/../../assets/js/toast.js') ?: 1; ?>"></script>
+  <script src="../assets/js/modal.js?v=<?php echo @filemtime(__DIR__ . '/../../assets/js/modal.js') ?: 1; ?>"></script>
+  <script src="../assets/js/charts.js?v=<?php echo @filemtime(__DIR__ . '/../../assets/js/charts.js') ?: 1; ?>"></script>
+  <!-- NOTE: We replaced components.js with PHP includes. We add minimal helpers for the shell toggles below -->
+  
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+    });
+
+    // Provide minimal Sanskaar object for the PHP-rendered shell interactions
+    if (!window.Sanskaar) {
+      window.Sanskaar = {
+        toggleMobileNav: function() {
+            const sidebar = document.getElementById('app-sidebar');
+            const backdrop = document.getElementById('mobile-backdrop');
+            if(sidebar.classList.contains('-translate-x-full')) {
+                sidebar.classList.remove('-translate-x-full');
+                backdrop.classList.remove('hidden');
+            } else {
+                sidebar.classList.add('-translate-x-full');
+                backdrop.classList.add('hidden');
+            }
+        },
+        closeMobileNav: function() {
+            const sidebar = document.getElementById('app-sidebar');
+            const backdrop = document.getElementById('mobile-backdrop');
+            if(sidebar) sidebar.classList.add('-translate-x-full');
+            if(backdrop) backdrop.classList.add('hidden');
+        },
+        togglePanelMenu: function() {
+            const menu = document.getElementById('panel-switcher-menu');
+            if(menu) menu.classList.toggle('hidden');
+        },
+        toggleNotifications: function() {
+            const menu = document.getElementById('notifications-menu');
+            if(menu) menu.classList.toggle('hidden');
+        },
+        toggleUserMenu: function() {
+            const menu = document.getElementById('user-profile-menu');
+            if(menu) menu.classList.toggle('hidden');
+        },
+        openCommandPalette: function() {
+            // Stub for command palette
+            Toast.info('Search', 'Global search opening...');
+        }
+      };
+    }
+  </script>
+</body>
+</html>
