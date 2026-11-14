@@ -8,25 +8,7 @@ if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
-$host = 'localhost';
-$db   = getenv('SANSKAAR_DB_NAME') ?: 'sanskaar_db';
-$user = 'root';
-$pass = getenv('SANSKAAR_DB_PASSWORD') ?: 'Sanskaar@2026#Admin';
-$charset = 'utf8mb4';
-
-$dsn = "mysql:host=$host;dbname=$db;charset=$charset";
-$options = [
-    PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    PDO::ATTR_EMULATE_PREPARES   => false,
-];
-
-try {
-    $pdo = new PDO($dsn, $user, $pass, $options);
-} catch (\PDOException $e) {
-    http_response_code(500);
-    exit('Database connection failed. Import admin/database/new_admin.sql and configure SANSKAAR_DB_* environment variables.');
-}
+require_once __DIR__ . '/../../config/database.php';
 
 require_once __DIR__ . '/i18n.php';
 
@@ -36,6 +18,17 @@ function admin_e(?string $value): string {
 
 function admin_flash(string $type, string $message): void {
     $_SESSION['admin_flash'] = ['type' => $type, 'message' => $message];
+}
+
+function admin_auth_check(): void {
+    if (!isset($_SESSION['admin_id'])) {
+        header("Location: login.php");
+        exit;
+    }
+    if (!empty($_SESSION['must_change_password']) && basename($_SERVER['PHP_SELF']) !== 'change-password.php' && basename($_SERVER['PHP_SELF']) !== 'logout.php') {
+        header("Location: change-password.php");
+        exit;
+    }
 }
 
 function admin_redirect(string $path): void {

@@ -64,18 +64,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $symbolNo = "27014" . str_pad((string)$newId, 3, '0', STR_PAD_LEFT) . "A";
             $fullAddress = "$ward, $municipality, $province";
 
+            // Generate secure unique initial student password (DEF-003)
+            $tempPassword = 'Stu!' . bin2hex(random_bytes(3)) . '@' . rand(100, 999);
+            $defaultPass = password_hash($tempPassword, PASSWORD_DEFAULT);
+
             $stmt = $pdo->prepare("
                 INSERT INTO students (
                     school_id, student_code, roll_no, name, nepali_name, gender, class_id, section_id,
                     class_name, section_name, admission_no, admission_year, dob_bs, dob_ad,
                     blood_group, house, father_name, mother_name, guardian_name, parent_phone,
-                    email, address, transport_route, attendance_rate, fee_status, fee_due,
+                    email, password_hash, must_change_password, address, transport_route, attendance_rate, fee_status, fee_due,
                     gpa, neb_symbol_no, status
                 ) VALUES (
                     ?, ?, ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, '2083 BS', ?, ?,
                     ?, ?, ?, ?, ?, ?,
-                    ?, ?, ?, 100.00, 'Paid', 0.00,
+                    ?, ?, 1, ?, ?, 100.00, 'Paid', 0.00,
                     '4.00', ?, 'Active'
                 )
             ");
@@ -83,15 +87,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $schoolId, $studentCode, $nextRoll, $name, $nepaliName, $gender, $classId, $sectionId,
                 $className, $sectionName, $admissionNo, $dobBs, $dobAd,
                 $bloodGroup, $house, $fatherName, $motherName, $fatherName, $parentPhone,
-                $email, $fullAddress, $transportRoute, $symbolNo
+                $email, $defaultPass, $fullAddress, $transportRoute, $symbolNo
             ]);
 
             school_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Enrolled new student $name ($studentCode)", 'Admissions');
+
+            $_SESSION['new_student_credentials'] = [
+                'name' => $name,
+                'student_code' => $studentCode,
+                'admission_no' => $admissionNo,
+                'class' => $className . ' (' . $sectionName . ')',
+                'email' => $email,
+                'parent_phone' => $parentPhone,
+                'initial_password' => $tempPassword
+            ];
+
             school_flash('success', "Admission successfully completed! Student registered as $studentCode (Roll #$nextRoll).");
             school_redirect('students.php');
 
         } catch (\PDOException $e) {
-            school_flash('error', "Database error during admission: " . $e->getMessage());
+            if ($e->getCode() == 23000 || (isset($e->errorInfo[1]) && $e->errorInfo[1] == 1062)) {
+                school_flash('error', "Admission could not be processed: A student with this student code ({$studentCode}) or admission number ({$admissionNo}) already exists.");
+            } else {
+                school_flash('error', "Database error during admission: " . $e->getMessage());
+            }
         }
     } else {
         school_flash('error', "Please fill in all mandatory fields (Student Name and Parent Phone).");

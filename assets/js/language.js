@@ -38,6 +38,9 @@ window.SanskaarLanguage = (function() {
 
     if (syncBackend && typeof fetch !== 'undefined') {
       let endpoint = '/admin/set-language.php';
+      if (typeof window !== 'undefined' && window.location) {
+        endpoint = window.location.pathname.indexOf('/admin/') !== -1 ? 'set-language.php' : '../admin/set-language.php';
+      }
       if (typeof window !== 'undefined' && window.SanskaarConfig && window.SanskaarConfig.setLangUrl) {
         endpoint = window.SanskaarConfig.setLangUrl;
       }
@@ -154,6 +157,14 @@ window.SanskaarLanguage = (function() {
       }
     }
   }
+
+  window.toggleLang = function() {
+    var cur = (window.SanskaarLanguage && window.SanskaarLanguage.getLang) ? window.SanskaarLanguage.getLang() : 'en';
+    var next = (cur === 'ne') ? 'en_np' : 'np_en';
+    if (window.SanskaarLanguage && window.SanskaarLanguage.setLang) {
+      window.SanskaarLanguage.setLang(next);
+    }
+  };
 
   // Expose global shorthand t
   window.t = function(k, fb) {

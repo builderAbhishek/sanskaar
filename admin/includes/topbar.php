@@ -87,23 +87,59 @@ $activeLang = function_exists('get_current_lang') ? get_current_lang() : 'en';
         <div class="px-4 py-2 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider" data-i18n="switch_panel">
           <?php echo t('switch_panel'); ?>
         </div>
-        <a href="<?php echo $rootPrefix; ?>admin/index.php" class="px-4 py-2.5 flex items-center gap-3 hover:bg-orange-50 transition-colors bg-orange-50/60 font-bold text-[#E8752F]">
-          <div class="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
-            <i data-lucide="shield" class="w-4 h-4"></i>
+        <!-- All 6 ERP Panels -->
+        <a href="<?php echo $rootPrefix; ?>admin/index.php" class="px-4 py-2 flex items-center gap-3 hover:bg-orange-50 transition-colors bg-orange-50/60 font-bold text-[#E8752F]">
+          <div class="w-7 h-7 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+            <i data-lucide="shield" class="w-3.5 h-3.5"></i>
           </div>
           <div>
             <div class="text-xs font-bold leading-tight" data-i18n="portal_admin"><?php echo t('portal_admin'); ?></div>
-            <div class="text-[10px] text-slate-400">Platform & School Manager</div>
+            <div class="text-[9px] text-slate-400">Platform SaaS Admin</div>
           </div>
         </a>
-        <!-- Other panels -->
-        <a href="<?php echo $rootPrefix; ?>school/index.html" class="px-4 py-2.5 flex items-center gap-3 hover:bg-orange-50 transition-colors text-slate-700">
-          <div class="w-8 h-8 rounded-lg bg-orange-50 text-[#E8752F] flex items-center justify-center shrink-0">
-            <i data-lucide="school" class="w-4 h-4"></i>
+        <a href="<?php echo $rootPrefix; ?>school/index.php" class="px-4 py-2 flex items-center gap-3 hover:bg-orange-50 transition-colors text-slate-700">
+          <div class="w-7 h-7 rounded-lg bg-orange-50 text-[#E8752F] flex items-center justify-center shrink-0">
+            <i data-lucide="school" class="w-3.5 h-3.5"></i>
           </div>
           <div>
             <div class="text-xs font-bold leading-tight" data-i18n="portal_school"><?php echo t('portal_school'); ?></div>
-            <div class="text-[10px] text-slate-400">Operations, Fees & Exams</div>
+            <div class="text-[9px] text-slate-400">Operations & Management</div>
+          </div>
+        </a>
+        <a href="<?php echo $rootPrefix; ?>principal/index.php" class="px-4 py-2 flex items-center gap-3 hover:bg-orange-50 transition-colors text-slate-700">
+          <div class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+            <i data-lucide="award" class="w-3.5 h-3.5"></i>
+          </div>
+          <div>
+            <div class="text-xs font-bold leading-tight" data-i18n="portal_principal"><?php echo t('portal_principal'); ?></div>
+            <div class="text-[9px] text-slate-400">Academic Leadership & CDC</div>
+          </div>
+        </a>
+        <a href="<?php echo $rootPrefix; ?>accountant/index.php" class="px-4 py-2 flex items-center gap-3 hover:bg-orange-50 transition-colors text-slate-700">
+          <div class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <i data-lucide="wallet" class="w-3.5 h-3.5"></i>
+          </div>
+          <div>
+            <div class="text-xs font-bold leading-tight" data-i18n="portal_accountant"><?php echo t('portal_accountant'); ?></div>
+            <div class="text-[9px] text-slate-400">Fee Ledger & Accounts</div>
+          </div>
+        </a>
+        <a href="<?php echo $rootPrefix; ?>teacher/index.php" class="px-4 py-2 flex items-center gap-3 hover:bg-orange-50 transition-colors text-slate-700">
+          <div class="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+            <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+          </div>
+          <div>
+            <div class="text-xs font-bold leading-tight" data-i18n="portal_teacher"><?php echo t('portal_teacher'); ?></div>
+            <div class="text-[9px] text-slate-400">Classroom & Marks Entry</div>
+          </div>
+        </a>
+        <a href="<?php echo $rootPrefix; ?>student/index.php" class="px-4 py-2 flex items-center gap-3 hover:bg-orange-50 transition-colors text-slate-700">
+          <div class="w-7 h-7 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center shrink-0">
+            <i data-lucide="graduation-cap" class="w-3.5 h-3.5"></i>
+          </div>
+          <div>
+            <div class="text-xs font-bold leading-tight" data-i18n="portal_student"><?php echo t('portal_student'); ?></div>
+            <div class="text-[9px] text-slate-400">Learner & Parent Portal</div>
           </div>
         </a>
       </div>

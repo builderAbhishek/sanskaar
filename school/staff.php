@@ -21,20 +21,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $designation = trim($_POST['designation'] ?? 'Staff Officer');
     $role = $_POST['role'] ?? 'Staff';
     $salary = (float)($_POST['salary'] ?? 35000);
-    $code = 'STF-' . rand(100, 999);
-    $defaultPass = password_hash('SanskaarKVSS2083', PASSWORD_DEFAULT);
+    
+    // Deterministic unique staff code
+    $idStmt = $pdo->prepare("SELECT MAX(id) as max_id FROM staff_members");
+    $idStmt->execute();
+    $newId = (int)($idStmt->fetch()['max_id'] ?? 0) + 1;
+    $prefix = ($role === 'Accountant') ? 'ACC-' : (($role === 'Principal') ? 'PRN-' : 'STF-');
+    $code = $prefix . str_pad((string)$newId, 3, '0', STR_PAD_LEFT);
+
+    // Generate secure unique initial password (DEF-003)
+    $tempPassword = 'Stf!' . bin2hex(random_bytes(3)) . '@' . rand(100, 999);
+    $defaultPass = password_hash($tempPassword, PASSWORD_DEFAULT);
 
     if (!empty($name) && !empty($email)) {
         try {
             $stmt = $pdo->prepare("
-                INSERT INTO staff_members (school_id, staff_code, name, email, password_hash, phone, role, designation, department, salary, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active')
+                INSERT INTO staff_members (school_id, staff_code, name, email, password_hash, phone, role, designation, department, salary, must_change_password, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'Active')
             ");
             $stmt->execute([$schoolId, $code, $name, $email, $defaultPass, $phone, $role, $designation, $department, $salary]);
             school_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Added support staff: $name ($designation)", 'People');
-            school_flash('success', "Staff member '$name' registered successfully.");
+
+            $_SESSION['new_staff_credentials'] = [
+                'name' => $name,
+                'staff_code' => $code,
+                'email' => $email,
+                'role' => $role,
+                'initial_password' => $tempPassword
+            ];
+
+            school_flash('success', "Staff member '$name' registered successfully with a secure temporary password.");
         } catch (\Exception $e) {
-            school_flash('error', 'Error adding staff: ' . $e->getMessage());
+            if ($e instanceof \PDOException && ($e->getCode() == 23000 || (isset($e->errorInfo[1]) && $e->errorInfo[1] == 1062))) {
+                school_flash('error', "A staff member with email '{$email}' or staff code '{$code}' already exists.");
+            } else {
+                school_flash('error', 'Error adding staff: ' . $e->getMessage());
+            }
         }
     } else {
         school_flash('error', 'Please enter staff name and email.');
@@ -54,6 +76,70 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $stmt->execute([$stfId, $schoolId]);
         school_flash('success', 'Staff member removed.');
     }
+    school_redirect('staff.php');
+}
+
+// POST: Reset Staff / Subordinate Password (HIERARCHICAL AUTH)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'reset_subordinate_password') {
+    if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+        school_flash('error', 'Security token mismatch.');
+        school_redirect('staff.php');
+    }
+
+    $targetId = (int)($_POST['staff_id'] ?? 0);
+    $stmt = $pdo->prepare("SELECT id, school_id, staff_code, name, email, role, designation FROM staff_members WHERE id = ? AND school_id = ?");
+    $stmt->execute([$targetId, $schoolId]);
+    $targetStaff = $stmt->fetch();
+
+    if (!$targetStaff) {
+        school_flash('error', 'Staff member not found or does not belong to your institution.');
+        school_redirect('staff.php');
+    }
+
+    // Role authorization: School Manager can manage Principal, Accountant, and Staff (NOT self, NOT other managers)
+    $allowedRoles = ['Principal', 'Accountant', 'Staff'];
+    if (!in_array($targetStaff['role'], $allowedRoles)) {
+        school_flash('error', 'Authorization Denied: You cannot modify credentials for this account role.');
+        school_redirect('staff.php');
+    }
+    if ($targetStaff['id'] === (int)$_SESSION['staff_id']) {
+        school_flash('error', 'Security Rule: Please use your own profile page to change your password.');
+        school_redirect('staff.php');
+    }
+
+    $mode = $_POST['mode'] ?? 'auto';
+    $newPass = trim($_POST['new_password'] ?? '');
+    $confirmPass = trim($_POST['confirm_password'] ?? '');
+
+    if ($mode === 'manual') {
+        if (strlen($newPass) < 8) {
+            school_flash('error', 'Password must be at least 8 characters long.');
+            school_redirect('staff.php');
+        }
+        if ($newPass !== $confirmPass) {
+            school_flash('error', 'New password and confirmation password do not match.');
+            school_redirect('staff.php');
+        }
+        $passwordToSet = $newPass;
+    } else {
+        $prefix = ($targetStaff['role'] === 'Principal') ? 'Prn!' : (($targetStaff['role'] === 'Accountant') ? 'Acc!' : 'Stf!');
+        $passwordToSet = $prefix . bin2hex(random_bytes(3)) . '@' . rand(100, 999);
+    }
+
+    $hash = password_hash($passwordToSet, PASSWORD_DEFAULT);
+    $upStmt = $pdo->prepare("UPDATE staff_members SET password_hash = ?, must_change_password = 1 WHERE id = ? AND school_id = ?");
+    $upStmt->execute([$hash, $targetId, $schoolId]);
+
+    school_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Reset credentials for {$targetStaff['role']}: {$targetStaff['name']} ({$targetStaff['staff_code']})", 'Security');
+
+    $_SESSION['reset_password_credential'] = [
+        'target_role' => $targetStaff['role'],
+        'target_name' => $targetStaff['name'],
+        'login_id' => $targetStaff['email'],
+        'staff_code' => $targetStaff['staff_code'],
+        'new_password' => $passwordToSet
+    ];
+    school_flash('success', "Credentials reset successfully for {$targetStaff['role']} '{$targetStaff['name']}'.");
     school_redirect('staff.php');
 }
 
@@ -88,6 +174,66 @@ require_once 'includes/sidebar.php';
   <?php require_once 'includes/topbar.php'; ?>
   <main class="flex-1 overflow-y-auto overflow-x-hidden bg-slate-50/70 p-4 sm:p-6 lg:p-8">
     <div class="max-w-7xl mx-auto w-full">
+
+      <!-- One-Time Initial Staff Credential Handover (DEF-003) -->
+      <?php if (!empty($_SESSION['new_staff_credentials'])): 
+          $sCred = $_SESSION['new_staff_credentials'];
+          unset($_SESSION['new_staff_credentials']);
+      ?>
+      <div class="mb-6 p-4 rounded-2xl border-2 border-amber-300 bg-amber-50 text-slate-800 space-y-2 shadow-sm">
+        <div class="flex items-center justify-between border-b border-amber-200 pb-2">
+          <div class="flex items-center gap-2 text-xs font-bold text-amber-900 uppercase tracking-wider">
+            <i data-lucide="key" class="w-4 h-4 text-amber-600"></i>
+            <span>One-Time Initial Staff Credentials (Copy Now)</span>
+          </div>
+          <button onclick="this.closest('.mb-6').remove()" class="text-slate-400 hover:text-slate-600 text-xs">Dismiss</button>
+        </div>
+        <p class="text-xs text-amber-800">
+          Staff member <strong><?php echo htmlspecialchars($sCred['name']); ?></strong> (Role: <strong><?php echo htmlspecialchars($sCred['role']); ?></strong>, ID: <code><?php echo htmlspecialchars($sCred['staff_code']); ?></code>) has been registered. Please securely deliver these initial credentials to the user. They will be required to change their temporary password on first login.
+        </p>
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <div class="text-xs bg-white px-3 py-1.5 rounded-xl border border-amber-300">
+            <span class="text-slate-400">Login ID / Email:</span> <strong><?php echo htmlspecialchars($sCred['email']); ?></strong> (or <code><?php echo htmlspecialchars($sCred['staff_code']); ?></code>)
+          </div>
+          <div class="text-xs bg-white px-3 py-1.5 rounded-xl border border-amber-300">
+            <span class="text-slate-400">Temporary Password:</span> <strong class="font-mono text-slate-900 font-bold select-all"><?php echo htmlspecialchars($sCred['initial_password']); ?></strong>
+          </div>
+          <button onclick="navigator.clipboard.writeText('Staff: <?php echo addslashes($sCred['name']); ?>\nRole: <?php echo addslashes($sCred['role']); ?>\nStaff ID: <?php echo addslashes($sCred['staff_code']); ?>\nEmail: <?php echo addslashes($sCred['email']); ?>\nTemporary Password: <?php echo addslashes($sCred['initial_password']); ?>'); Toast.success('Copied', 'Staff credentials copied to clipboard');" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-colors">
+            Copy Credentials
+          </button>
+        </div>
+      </div>
+      <?php endif; ?>
+
+      <!-- One-Time Reset Password Handover Banner (School Manager Level) -->
+      <?php if (!empty($_SESSION['reset_password_credential'])): 
+          $rCred = $_SESSION['reset_password_credential'];
+          unset($_SESSION['reset_password_credential']);
+      ?>
+      <div class="mb-6 p-4 rounded-2xl border-2 border-indigo-300 bg-indigo-50 text-slate-800 space-y-2 shadow-sm">
+        <div class="flex items-center justify-between border-b border-indigo-200 pb-2">
+          <div class="flex items-center gap-2 text-xs font-bold text-indigo-900 uppercase tracking-wider">
+            <i data-lucide="key-round" class="w-4 h-4 text-indigo-600"></i>
+            <span>One-Time Password Reset Credentials (Copy Now)</span>
+          </div>
+          <button onclick="this.closest('.mb-6').remove()" class="text-slate-400 hover:text-slate-600 text-xs font-semibold px-2 py-1 rounded-lg hover:bg-indigo-100">Dismiss</button>
+        </div>
+        <p class="text-xs text-indigo-900">
+          Password for <strong><?php echo htmlspecialchars($rCred['target_name']); ?></strong> (Role: <strong><?php echo htmlspecialchars($rCred['target_role']); ?></strong>, ID: <code><?php echo htmlspecialchars($rCred['staff_code']); ?></code>) has been updated. They must change this password upon their next sign-in.
+        </p>
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <div class="text-xs bg-white px-3 py-1.5 rounded-xl border border-indigo-200">
+            <span class="text-slate-400">Login ID (Email):</span> <strong><?php echo htmlspecialchars($rCred['login_id']); ?></strong>
+          </div>
+          <div class="text-xs bg-white px-3 py-1.5 rounded-xl border border-indigo-200">
+            <span class="text-slate-400">New Temporary Password:</span> <strong class="font-mono text-indigo-700 font-black select-all text-sm"><?php echo htmlspecialchars($rCred['new_password']); ?></strong>
+          </div>
+          <button type="button" onclick="navigator.clipboard.writeText('Name: <?php echo addslashes($rCred['target_name']); ?>\nRole: <?php echo addslashes($rCred['target_role']); ?>\nStaff ID: <?php echo addslashes($rCred['staff_code']); ?>\nEmail: <?php echo addslashes($rCred['login_id']); ?>\nNew Password: <?php echo addslashes($rCred['new_password']); ?>'); Toast.success('Copied', 'Credentials copied to clipboard');" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-colors shadow-xs">
+            Copy Credentials
+          </button>
+        </div>
+      </div>
+      <?php endif; ?>
 
       <!-- Header -->
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
@@ -156,6 +302,21 @@ require_once 'includes/sidebar.php';
                     </td>
                     <td class="py-3 px-4 text-right">
                       <div class="flex items-center justify-end gap-2">
+                        <?php if (in_array($s['role'], ['Principal', 'Accountant', 'Staff']) && $s['id'] != (int)$_SESSION['staff_id']): ?>
+                        <button type="button" 
+                            onclick='openStaffPasswordModal(<?php echo json_encode([
+                                "id" => (int)$s["id"],
+                                "name" => $s["name"],
+                                "role" => $s["role"],
+                                "staff_code" => $s["staff_code"],
+                                "email" => $s["email"],
+                                "designation" => $s["designation"]
+                            ]); ?>)' 
+                            class="text-slate-400 hover:text-indigo-600 p-1 transition-colors" 
+                            title="Manage Login & Password">
+                          <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <?php endif; ?>
                         <form method="POST" onsubmit="return confirm('Remove this staff member?');" class="inline">
                           <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
                           <input type="hidden" name="action" value="delete_staff">
@@ -233,5 +394,128 @@ require_once 'includes/sidebar.php';
     </form>
   </div>
 </div>
+
+<!-- Reset Staff Password Modal -->
+<div id="staffPasswordModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs hidden p-4">
+  <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+    <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+          <i data-lucide="key-round" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <h3 class="font-bold text-slate-900 text-sm">Staff Credentials Management</h3>
+          <p class="text-[11px] text-slate-500" id="stf-modal-subtitle">Subordinate Account</p>
+        </div>
+      </div>
+      <button type="button" onclick="document.getElementById('staffPasswordModal').classList.add('hidden')" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+
+    <form method="POST" action="staff.php" class="mt-4 space-y-4">
+      <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
+      <input type="hidden" name="action" value="reset_subordinate_password">
+      <input type="hidden" name="staff_id" id="stf_modal_staff_id" value="">
+
+      <!-- Staff Details Preview -->
+      <div class="p-3 bg-slate-50 rounded-xl border border-slate-200/80 space-y-1.5 text-xs">
+        <div class="flex justify-between">
+          <span class="text-slate-500">Full Name:</span>
+          <span class="font-semibold text-slate-800" id="stf-modal-name">-</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-500">Assigned Role:</span>
+          <span class="font-bold text-indigo-700" id="stf-modal-role">-</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-500">Staff Code (Login ID):</span>
+          <span class="font-mono font-bold text-slate-800" id="stf-modal-code">-</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-slate-500">Official Email:</span>
+          <span class="font-mono text-slate-700 break-all" id="stf-modal-email">-</span>
+        </div>
+      </div>
+
+      <!-- Password Options -->
+      <div class="space-y-2">
+        <label class="block text-xs font-bold text-slate-700">Password Action Mode</label>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 has-checked:border-indigo-500 has-checked:bg-indigo-50/40">
+            <input type="radio" name="mode" value="auto" checked onchange="toggleStaffPasswordMode(this.value)" class="text-indigo-600 focus:ring-0">
+            <span class="font-semibold text-slate-800">Auto-Generate</span>
+          </label>
+          <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 has-checked:border-indigo-500 has-checked:bg-indigo-50/40">
+            <input type="radio" name="mode" value="manual" onchange="toggleStaffPasswordMode(this.value)" class="text-indigo-600 focus:ring-0">
+            <span class="font-semibold text-slate-800">Manual Entry</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Manual Password Inputs -->
+      <div id="stf-manual-pass-inputs" class="space-y-3 hidden">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">New Password (min 8 chars) *</label>
+          <input type="password" name="new_password" id="stf_new_password" placeholder="••••••••" minlength="8" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-500">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Confirm New Password *</label>
+          <input type="password" name="confirm_password" id="stf_confirm_password" placeholder="••••••••" minlength="8" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-500">
+        </div>
+      </div>
+
+      <div class="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-800 flex items-start gap-2">
+        <i data-lucide="shield-alert" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+        <span>Resetting password invalidates current credentials. The user will be required to create their own new password upon first sign-in.</span>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button type="button" onclick="document.getElementById('staffPasswordModal').classList.add('hidden')" class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">
+          Cancel
+        </button>
+        <button type="submit" class="px-4 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl transition-colors shadow-xs flex items-center gap-1.5">
+          <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+          <span>Save & Reset Credentials</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+function openStaffPasswordModal(data) {
+  if (!data) return;
+  document.getElementById('stf_modal_staff_id').value = data.id;
+  document.getElementById('stf-modal-name').innerText = data.name;
+  document.getElementById('stf-modal-role').innerText = data.role + (data.designation ? ' (' + data.designation + ')' : '');
+  document.getElementById('stf-modal-code').innerText = data.staff_code || '-';
+  document.getElementById('stf-modal-email').innerText = data.email || '-';
+  document.getElementById('stf-modal-subtitle').innerText = data.role + ' • ' + (data.staff_code || '');
+
+  document.querySelector('#staffPasswordModal input[name="mode"][value="auto"]').checked = true;
+  toggleStaffPasswordMode('auto');
+
+  document.getElementById('staffPasswordModal').classList.remove('hidden');
+  if (window.lucide) lucide.createIcons();
+}
+
+function toggleStaffPasswordMode(mode) {
+  const manualBox = document.getElementById('stf-manual-pass-inputs');
+  const passInp = document.getElementById('stf_new_password');
+  const confInp = document.getElementById('stf_confirm_password');
+  if (mode === 'manual') {
+    manualBox.classList.remove('hidden');
+    passInp.required = true;
+    confInp.required = true;
+  } else {
+    manualBox.classList.add('hidden');
+    passInp.required = false;
+    confInp.required = false;
+    passInp.value = '';
+    confInp.value = '';
+  }
+}
+</script>
 
 <?php require_once 'includes/footer.php'; ?>

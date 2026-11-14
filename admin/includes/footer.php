@@ -59,11 +59,28 @@
             if(menu) menu.classList.toggle('hidden');
         },
         openCommandPalette: function() {
-            // Stub for command palette
-            Toast.info('Search', 'Global search opening...');
+            Toast.info('Search', 'Global search opening (Ctrl + K)...');
         }
       };
     }
+
+    document.addEventListener('click', (e) => {
+      const pCont = document.getElementById('panel-switcher-dropdown-container') || document.getElementById('panel-switcher-container');
+      const nCont = document.getElementById('notifications-container');
+      const uCont = document.getElementById('user-profile-container');
+      if (pCont && !pCont.contains(e.target)) {
+        const m = document.getElementById('panel-switcher-menu');
+        if (m) m.classList.add('hidden');
+      }
+      if (nCont && !nCont.contains(e.target)) {
+        const m = document.getElementById('notifications-menu');
+        if (m) m.classList.add('hidden');
+      }
+      if (uCont && !uCont.contains(e.target)) {
+        const m = document.getElementById('user-profile-menu');
+        if (m) m.classList.add('hidden');
+      }
+    });
   </script>
 </body>
 </html>

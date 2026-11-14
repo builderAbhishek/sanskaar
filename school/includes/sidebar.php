@@ -140,11 +140,11 @@ $schoolNav = [
   <div class="h-16 px-4 flex items-center justify-between border-b border-slate-200/80 shrink-0 bg-white">
     <a href="index.php" class="flex items-center gap-3 overflow-hidden">
       <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#E8752F] to-[#F97316] flex items-center justify-center text-white font-black text-lg shadow-sm shrink-0">
-        <span>KV</span>
+        <span>S</span>
       </div>
       <div class="truncate">
-        <div class="font-black text-slate-900 text-sm tracking-tight">KVSS ERP</div>
-        <div class="text-[10px] font-medium text-slate-400 truncate">School Operating System</div>
+        <div class="font-black text-slate-900 text-sm tracking-tight" data-i18n="brand_name">SANSKAAR ERP</div>
+        <div class="text-[10px] font-medium text-slate-400 truncate" data-i18n="portal_school">School ERP System</div>
       </div>
     </a>
 
@@ -161,10 +161,10 @@ $schoolNav = [
   <div class="px-4 py-2 bg-slate-50/90 border-b border-slate-100 flex items-center justify-between text-xs">
     <span class="text-slate-500 font-medium flex items-center gap-1.5">
       <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-      <span>Session</span>
+      <span data-i18n="session"><?php echo t('session'); ?></span>
     </span>
-    <span class="font-bold text-slate-700 bg-white px-2 py-0.5 rounded border border-slate-200 text-[11px]">
-      2083-84 BS (2026-27)
+    <span class="font-bold text-slate-700 bg-white px-2 py-0.5 rounded border border-slate-200 text-[11px]" data-i18n="active_session">
+      <?php echo t('active_session'); ?>
     </span>
   </div>
 
@@ -178,17 +178,22 @@ $schoolNav = [
         <div class="space-y-0.5">
           <?php foreach ($group['items'] as $item): 
             $isActive = (isset($activeNav) && $activeNav === $item['id']);
+            $isLocked = !empty($_SESSION['must_change_password']);
+            $itemHref = $isLocked ? 'change-password.php' : htmlspecialchars($item['href']);
             $activeClass = $isActive 
-              ? 'bg-orange-50 font-bold text-[#E8752F] border-l-2 border-[#E8752F]' 
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium';
+              ? 'bg-orange-50 text-[#E8752F] font-bold shadow-2xs border border-orange-200/80' 
+              : ($isLocked ? 'text-slate-400 opacity-60 cursor-not-allowed font-medium' : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 font-medium');
           ?>
             <a 
-              href="<?php echo htmlspecialchars($item['href']); ?>"
-              class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs transition-all duration-150 <?php echo $activeClass; ?>"
+              href="<?php echo $itemHref; ?>"
+              <?php if ($isLocked): ?>title="Please complete initial password setup first"<?php endif; ?>
+              class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs transition-all duration-150 <?php echo $activeClass; ?>"
             >
-              <i data-lucide="<?php echo htmlspecialchars($item['icon']); ?>" class="w-4 h-4 shrink-0 <?php echo $isActive ? 'text-[#E8752F]' : 'text-slate-400'; ?>"></i>
+              <i data-lucide="<?php echo htmlspecialchars($item['icon']); ?>" class="w-4 h-4 shrink-0 <?php echo $isActive ? 'text-[#E8752F]' : ($isLocked ? 'text-slate-300' : 'text-slate-400'); ?>"></i>
               <span class="truncate"><?php echo htmlspecialchars($item['label']); ?></span>
-              <?php if (!empty($item['badge'])): 
+              <?php if ($isLocked): ?>
+                <i data-lucide="lock" class="w-3 h-3 text-slate-300 ml-auto shrink-0"></i>
+              <?php elseif (!empty($item['badge'])): 
                 $bColor = ($item['badgeColor'] ?? 'slate') === 'orange' ? 'bg-orange-50 text-[#E8752F] border border-orange-200' : (($item['badgeColor'] ?? 'slate') === 'rose' ? 'bg-rose-50 text-rose-600 border border-rose-200' : (($item['badgeColor'] ?? 'slate') === 'emerald' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600'));
               ?>
                 <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full <?php echo $bColor; ?> ml-auto">
@@ -202,21 +207,25 @@ $schoolNav = [
     <?php endforeach; ?>
   </div>
 
-  <!-- Sidebar Footer: Switch Portal -->
-  <div class="p-3 border-t border-slate-200/80 bg-slate-50/50 shrink-0">
-    <div class="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-200/80 shadow-2xs">
-      <div class="flex items-center gap-2 overflow-hidden">
-        <div class="w-7 h-7 rounded-lg bg-orange-50 text-[#E8752F] flex items-center justify-center shrink-0 font-bold text-xs">
-          KV
+  <!-- Sidebar Footer: Panel Switcher Widget -->
+  <div class="p-3 border-t border-slate-200/80 bg-slate-50/60 shrink-0">
+    <div class="p-2.5 rounded-xl bg-gradient-to-br from-orange-50 to-amber-50/40 border border-orange-200/60 flex items-center justify-between">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-7 h-7 rounded-lg bg-orange-100 text-[#E8752F] flex items-center justify-center shrink-0">
+          <i data-lucide="layers" class="w-4 h-4"></i>
         </div>
         <div class="truncate">
-          <div class="text-xs font-bold text-slate-800 truncate"><?php echo htmlspecialchars($_SESSION['staff_name'] ?? 'School Manager'); ?></div>
-          <div class="text-[9px] text-slate-400 truncate">Kathmandu Valley Secondary</div>
+          <div class="text-[11px] font-bold text-slate-800 leading-tight" data-i18n="switch_panel"><?php echo t('switch_panel'); ?></div>
+          <div class="text-[9px] text-slate-400 truncate">School • Admin • Principal</div>
         </div>
       </div>
-      <a href="login.php" class="px-2 py-1 text-[11px] font-bold bg-[#E8752F] text-white rounded-md hover:bg-[#D46320] transition-colors shadow-2xs shrink-0">
-        Switch
-      </a>
+      <button 
+        onclick="Sanskaar.togglePanelMenu()"
+        class="px-2 py-1 text-[11px] font-bold bg-[#E8752F] text-white rounded-md hover:bg-[#D46320] transition-colors shadow-2xs shrink-0"
+        data-i18n="btn_switch"
+      >
+        <?php echo t('btn_switch', 'Switch'); ?>
+      </button>
     </div>
   </div>
 </aside>

@@ -5,8 +5,9 @@ if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
 }
 require_once __DIR__ . '/includes/db.php';
 
-// Authentication Check: Admin only
-if (!isset($_SESSION['admin_id'])) {
+// Authentication Check: Allow any authenticated role or session
+$hasSession = isset($_SESSION['admin_id']) || isset($_SESSION['staff_id']) || isset($_SESSION['student_id']) || !empty($_SESSION);
+if (!$hasSession) {
     if (!headers_sent()) http_response_code(401);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['success' => false, 'error' => 'Unauthorized']);
@@ -55,7 +56,7 @@ try {
     setcookie('sanskaar_lang', $langCode, time() + 31536000, '/', '', false, false);
 
     // 3. Audit log
-    if (function_exists('admin_log')) {
+    if (!empty($_SESSION['admin_id']) && function_exists('admin_log')) {
         admin_log($pdo, (int)$_SESSION['admin_id'], null, "Language switched to " . ($dbValue === 'np_en' ? 'Nepali (np_en)' : 'English (en_np)'), 'Settings', 'SUCCESS');
     }
 

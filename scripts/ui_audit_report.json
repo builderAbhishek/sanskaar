@@ -1,0 +1,18 @@
+{
+    "broken_links": [
+        {
+            "portal": "principal",
+            "source": "sidebar\/topbar",
+            "broken_target": "principal\/approvals.php"
+        }
+    ],
+    "viewport_issues": [],
+    "i18n_support": {
+        "admin": "SUPPORTED",
+        "school": "SUPPORTED",
+        "principal": "NO_I18N_FILE",
+        "accountant": "NO_I18N_FILE",
+        "teacher": "NO_I18N_FILE",
+        "student": "NO_I18N_FILE"
+    }
+}

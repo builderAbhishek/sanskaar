@@ -1,34 +1,18 @@
 <?php
 // school/includes/db.php - Core Database & Authentication Foundation for School Manager
 
+require_once __DIR__ . '/../../config/auth_security.php';
+
 if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
     session_start();
 }
 
 if (empty($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    $_SESSION['csrf_token'] = function_exists('sanskaar_csrf_token') ? sanskaar_csrf_token() : bin2hex(random_bytes(32));
 }
 
-// Reuse Admin database connection credentials
-$host = 'localhost';
-$db   = getenv('SANSKAAR_DB_NAME') ?: 'sanskaar_db';
-$user = 'root';
-$pass = getenv('SANSKAAR_DB_PASSWORD') ?: 'Sanskaar@2026#Admin';
-$charset = 'utf8mb4';
-
-$dsn = "mysql:host=$host;dbname=$db;charset=$charset";
-$options = [
-    PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    PDO::ATTR_EMULATE_PREPARES   => false,
-];
-
-try {
-    $pdo = new PDO($dsn, $user, $pass, $options);
-} catch (\PDOException $e) {
-    http_response_code(500);
-    exit('Database connection failed. Ensure MySQL is running on localhost with database `' . htmlspecialchars($db) . '`.');
-}
+// Reuse central database connection credentials
+require_once __DIR__ . '/../../config/database.php';
 
 // Auto-migrate & seed School tables if not yet created
 require_once __DIR__ . '/schema.php';
@@ -42,6 +26,34 @@ require_once __DIR__ . '/i18n.php';
 function school_auth_check(): void {
     if (!isset($_SESSION['staff_id']) || !isset($_SESSION['school_id'])) {
         header("Location: login.php");
+        exit;
+    }
+
+    // RBAC: Verify staff role is authorized for School Manager portal
+    $allowedRoles = ['School_Manager', 'Admin'];
+    $role = $_SESSION['staff_role'] ?? '';
+    if (!empty($role) && !in_array($role, $allowedRoles, true)) {
+        header("Location: login.php?error=unauthorized");
+        exit;
+    }
+
+    $currentPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?? '';
+    $currentScript = strtolower(basename(rtrim($currentPath, '/')));
+    $selfScript = strtolower(basename($_SERVER['PHP_SELF'] ?? ''));
+    $nameScript = strtolower(basename($_SERVER['SCRIPT_NAME'] ?? ''));
+
+    $isPasswordPage = defined('SANSKAAR_CHANGE_PASSWORD_PAGE')
+        || $currentScript === 'change-password.php'
+        || $selfScript === 'change-password.php'
+        || $nameScript === 'change-password.php';
+
+    $isLogoutPage = defined('SANSKAAR_LOGOUT_PAGE')
+        || $currentScript === 'logout.php'
+        || $selfScript === 'logout.php'
+        || $nameScript === 'logout.php';
+
+    if (!empty($_SESSION['must_change_password']) && !$isPasswordPage && !$isLogoutPage) {
+        header("Location: change-password.php");
         exit;
     }
 }

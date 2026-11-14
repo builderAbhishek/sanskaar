@@ -124,7 +124,12 @@ require_once 'includes/sidebar.php';
                     <td class="py-3 px-3 font-bold text-slate-900"><?php echo htmlspecialchars($l['recipient_phone']); ?></td>
                     <td class="py-3 px-3 font-sans font-medium text-slate-800"><?php echo htmlspecialchars($l['recipient_name']); ?></td>
                     <td class="py-3 px-4 font-sans text-slate-600"><?php echo htmlspecialchars($l['message_text']); ?></td>
-                    <td class="py-3 px-3 font-sans text-slate-500"><?php echo htmlspecialchars($l['sms_gateway']); ?></td>
+                    <td class="py-3 px-3 font-sans text-slate-500">
+                      <div><?php echo htmlspecialchars($l['sms_gateway']); ?></div>
+                      <span class="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[10px] font-bold <?php echo ($l['sent_by_role'] ?? '') === 'Principal' ? 'bg-purple-100 text-purple-800' : 'bg-orange-50 text-[#E8752F]'; ?>">
+                        <?php echo htmlspecialchars($l['sent_by_role'] ?? 'School Manager'); ?>
+                      </span>
+                    </td>
                     <td class="py-3 px-4 text-right font-sans">
                       <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
                         <?php echo htmlspecialchars($l['status']); ?>

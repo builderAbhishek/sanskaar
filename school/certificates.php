@@ -16,22 +16,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
     $studentId = (int)($_POST['student_id'] ?? 1);
     $certType = $_POST['cert_type'] ?? 'Character Certificate';
-    $certNo = 'CERT-2083-' . rand(1000, 9999);
+    $maxCertId = (int)$pdo->query("SELECT IFNULL(MAX(id), 0) FROM school_certificates")->fetchColumn() + 1;
+    $certNo = 'CERT-2083-' . str_pad((string)$maxCertId, 4, '0', STR_PAD_LEFT) . '-' . rand(10, 99);
     $issueDate = trim($_POST['issue_date'] ?? date('Y-m-d'));
     $remarks = trim($_POST['remarks'] ?? 'Good moral character and academic diligence.');
 
     if ($studentId) {
         try {
             $stmt = $pdo->prepare("
-                INSERT INTO school_certificates (school_id, student_id, cert_no, cert_type, issue_date, remarks, issued_by, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'Issued')
+                INSERT INTO school_certificates (school_id, student_id, cert_no, cert_type, certificate_type, issue_date, remarks, issued_by, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Issued')
             ");
-            $stmt->execute([$schoolId, $studentId, $certNo, $certType, $issueDate, $remarks, $_SESSION['staff_name'] ?? 'Principal Office']);
+            $stmt->execute([$schoolId, $studentId, $certNo, $certType, $certType, $issueDate, $remarks, $_SESSION['staff_name'] ?? 'Principal Office']);
             school_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Issued $certType #$certNo to student #$studentId", 'Documents');
             school_flash('success', "$certType (#$certNo) issued successfully.");
             school_redirect("certificates.php?student_id=$studentId&type=" . urlencode($certType));
         } catch (\Exception $e) {
-            school_flash('error', 'Error issuing certificate: ' . $e->getMessage());
+            if ($e instanceof \PDOException && ($e->getCode() == 23000 || (isset($e->errorInfo[1]) && $e->errorInfo[1] == 1062))) {
+                school_flash('error', "Certificate issuance conflict: A certificate with number '$certNo' already exists.");
+            } else {
+                school_flash('error', 'Error issuing certificate: ' . $e->getMessage());
+            }
         }
     }
     school_redirect('certificates.php');

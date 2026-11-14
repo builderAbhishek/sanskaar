@@ -35,19 +35,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $idStmt->execute();
                 $newId = (int)($idStmt->fetch()['max_id'] ?? 0) + 1;
                 $staffCode = 'TCH-' . str_pad((string)$newId, 3, '0', STR_PAD_LEFT);
-                $hash = password_hash('SanskaarKVSS2083', PASSWORD_DEFAULT);
+
+                // Generate secure unique initial password (DEF-003)
+                $tempPassword = 'Tch!' . bin2hex(random_bytes(3)) . '@' . rand(100, 999);
+                $hash = password_hash($tempPassword, PASSWORD_DEFAULT);
 
                 $stmt = $pdo->prepare("
-                    INSERT INTO staff_members (school_id, staff_code, name, email, password_hash, role, designation, department, qualification, experience, salary, phone, status)
-                    VALUES (?, ?, ?, ?, ?, 'Teacher', ?, ?, ?, ?, ?, ?, 'Active')
+                    INSERT INTO staff_members (school_id, staff_code, name, email, password_hash, role, designation, department, qualification, experience, salary, phone, must_change_password, status)
+                    VALUES (?, ?, ?, ?, ?, 'Teacher', ?, ?, ?, ?, ?, ?, 1, 'Active')
                 ");
                 $stmt->execute([$schoolId, $staffCode, $name, $email, $hash, $designation, $department, $qualification, $experience, $salary, $phone]);
 
                 school_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Enrolled new faculty member $name ($staffCode)", 'People');
-                school_flash('success', "Faculty member $name successfully added as $staffCode.");
+
+                // Save one-time credential handover in session
+                $_SESSION['new_teacher_credentials'] = [
+                    'name' => $name,
+                    'staff_code' => $staffCode,
+                    'email' => $email,
+                    'initial_password' => $tempPassword
+                ];
+
+                school_flash('success', "Faculty member $name successfully added as $staffCode with a secure temporary password.");
 
             } catch (\PDOException $e) {
-                school_flash('error', "Database error adding faculty: " . $e->getMessage());
+                if ($e->getCode() == 23000 || (isset($e->errorInfo[1]) && $e->errorInfo[1] == 1062)) {
+                    school_flash('error', "A faculty member with email '{$email}' or staff code '{$staffCode}' already exists.");
+                } else {
+                    school_flash('error', "Database error adding faculty: " . $e->getMessage());
+                }
             }
         } else {
             school_flash('error', "Please enter both Teacher Name and Email.");
@@ -102,6 +118,36 @@ require_once 'includes/sidebar.php';
 <?php require_once 'includes/topbar.php'; ?>
   <main class="flex-1 overflow-y-auto overflow-x-hidden bg-slate-50/70 p-4 sm:p-6 lg:p-8">
     <div class="max-w-7xl mx-auto w-full">
+      
+      <!-- One-Time Initial Faculty Credential Handover (DEF-003) -->
+      <?php if (!empty($_SESSION['new_teacher_credentials'])): 
+          $tCred = $_SESSION['new_teacher_credentials'];
+          unset($_SESSION['new_teacher_credentials']);
+      ?>
+      <div class="mb-6 p-4 rounded-2xl border-2 border-amber-300 bg-amber-50 text-slate-800 space-y-2 shadow-sm">
+        <div class="flex items-center justify-between border-b border-amber-200 pb-2">
+          <div class="flex items-center gap-2 text-xs font-bold text-amber-900 uppercase tracking-wider">
+            <i data-lucide="key" class="w-4 h-4 text-amber-600"></i>
+            <span>One-Time Initial Faculty Credentials (Copy Now)</span>
+          </div>
+          <button onclick="this.closest('.mb-6').remove()" class="text-slate-400 hover:text-slate-600 text-xs">Dismiss</button>
+        </div>
+        <p class="text-xs text-amber-800">
+          Faculty member <strong><?php echo htmlspecialchars($tCred['name']); ?></strong> (Staff ID: <code><?php echo htmlspecialchars($tCred['staff_code']); ?></code>) has been registered. Please securely deliver these initial credentials to the teacher. They will be required to change their temporary password on first login.
+        </p>
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <div class="text-xs bg-white px-3 py-1.5 rounded-xl border border-amber-300">
+            <span class="text-slate-400">Login ID / Email:</span> <strong><?php echo htmlspecialchars($tCred['email']); ?></strong> (or <code><?php echo htmlspecialchars($tCred['staff_code']); ?></code>)
+          </div>
+          <div class="text-xs bg-white px-3 py-1.5 rounded-xl border border-amber-300">
+            <span class="text-slate-400">Temporary Password:</span> <strong class="font-mono text-slate-900 font-bold select-all"><?php echo htmlspecialchars($tCred['initial_password']); ?></strong>
+          </div>
+          <button onclick="navigator.clipboard.writeText('Faculty: <?php echo addslashes($tCred['name']); ?>\nStaff ID: <?php echo addslashes($tCred['staff_code']); ?>\nEmail: <?php echo addslashes($tCred['email']); ?>\nTemporary Password: <?php echo addslashes($tCred['initial_password']); ?>\nLogin URL: http://' + window.location.host + '/teacher/login.php'); Toast.success('Copied', 'Faculty credentials copied to clipboard');" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-colors">
+            Copy Credentials
+          </button>
+        </div>
+      </div>
+      <?php endif; ?>
       
       <!-- Top Action Bar -->
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">

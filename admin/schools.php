@@ -1,5 +1,7 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 require_once 'includes/db.php';
 
 if (!isset($_SESSION['admin_id'])) {
@@ -128,6 +130,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
 
         try {
+            $pdo->beginTransaction();
+
             $stmt = $pdo->prepare("INSERT INTO schools (
                 school_code, name, province, city, address,
                 contact_person, phone, email,
@@ -157,10 +161,68 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             ]);
 
             $newId = (int)$pdo->lastInsertId();
-            admin_log($pdo, (int)$_SESSION['admin_id'], $newId, "Onboarded school: $name ($schoolCode)", 'Schools');
-            admin_flash('success', 'School onboarded successfully.');
-        } catch (PDOException $e) {
-            admin_flash('error', 'Failed to onboard school: ' . $e->getMessage());
+
+            // Automatically provision initial School Manager account (DEF-004)
+            $managerName = !empty($contactPerson) ? $contactPerson : 'School Administrator';
+            $managerEmail = !empty($email) ? $email : ('admin@' . strtolower(preg_replace('/[^a-z0-9]/', '', $schoolCode)) . '.edu.np');
+            $staffCode = 'MGR-' . str_pad((string)$newId, 3, '0', STR_PAD_LEFT);
+
+            // Generate strong unique initial password (DEF-003)
+            $initialPassword = 'Mgr!' . bin2hex(random_bytes(4)) . '#' . rand(100, 999);
+            $hash = password_hash($initialPassword, PASSWORD_DEFAULT);
+
+            // Insert initial School Manager into staff_members table
+            $stmtStaff = $pdo->prepare("
+                INSERT INTO staff_members (
+                    school_id, staff_code, name, email, password_hash, phone, role,
+                    designation, department, salary, must_change_password, status
+                ) VALUES (
+                    ?, ?, ?, ?, ?, ?, 'School_Manager',
+                    'Institutional Principal & Manager', 'Administration', 75000, 1, 'Active'
+                )
+            ");
+            $stmtStaff->execute([
+                $newId, $staffCode, $managerName, $managerEmail, $hash, $phone
+            ]);
+
+            // Ensure baseline institutional settings row exists
+            $stmtSettings = $pdo->prepare("
+                INSERT INTO school_settings (
+                    school_id, academic_calendar, currency, default_language, timezone,
+                    fee_receipt_prefix, next_receipt_sequence, admission_id_format
+                ) VALUES (
+                    ?, 'Bikram Sambat (B.S.) / वि.सं.', 'NPR (रू) - Nepalese Rupee', 'English (Nepal)', 'Asia/Kathmandu (NPT GMT+5:45)',
+                    CONCAT(?, '-REC-'), 1001, CONCAT(?, '-[0-9]{4}')
+                ) ON DUPLICATE KEY UPDATE school_id = school_id
+            ");
+            $stmtSettings->execute([$newId, $schoolCode, $schoolCode]);
+
+            // Commit transaction atomically
+            $pdo->commit();
+
+            admin_log($pdo, (int)$_SESSION['admin_id'], $newId, "Onboarded school: $name ($schoolCode) & provisioned School Manager ($managerEmail)", 'Schools', 'Success');
+
+            // Store one-time credential flash data for the Super Admin handover
+            $_SESSION['new_school_credentials'] = [
+                'school_name' => $name,
+                'school_code' => $schoolCode,
+                'manager_name' => $managerName,
+                'manager_email' => $managerEmail,
+                'staff_code' => $staffCode,
+                'initial_password' => $initialPassword,
+                'login_url' => '../school/login.php'
+            ];
+
+            admin_flash('success', "School '$name' onboarded successfully and School Manager administrator account provisioned!");
+        } catch (Exception $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            if ($e instanceof \PDOException && ($e->getCode() == 23000 || (isset($e->errorInfo[1]) && $e->errorInfo[1] == 1062))) {
+                admin_flash('error', "Onboarding failed: A school with code '{$schoolCode}' or manager email '{$managerEmail}' already exists.");
+            } else {
+                admin_flash('error', 'Failed to onboard school and provision manager account: ' . $e->getMessage());
+            }
         }
         admin_redirect('schools.php');
     }
@@ -345,6 +407,78 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
         admin_redirect('schools.php');
     }
+
+    // 6. RESET / MANAGE SCHOOL MANAGER PASSWORD (HIERARCHICAL AUTH)
+    elseif ($action === 'reset_manager_password') {
+        $schoolId = (int)($_POST['school_id'] ?? 0);
+        if ($schoolId <= 0) {
+            admin_flash('error', 'Invalid school identifier.');
+            admin_redirect('schools.php');
+        }
+
+        $sStmt = $pdo->prepare("SELECT id, name, school_code, email FROM schools WHERE id = ?");
+        $sStmt->execute([$schoolId]);
+        $schoolRow = $sStmt->fetch();
+        if (!$schoolRow) {
+            admin_flash('error', 'School not found.');
+            admin_redirect('schools.php');
+        }
+
+        // Fetch or auto-provision manager
+        $mStmt = $pdo->prepare("SELECT id, name, email, staff_code, role FROM staff_members WHERE school_id = ? AND (role = 'School_Manager' OR role LIKE '%Manager%') ORDER BY id ASC LIMIT 1");
+        $mStmt->execute([$schoolId]);
+        $mgr = $mStmt->fetch();
+
+        if (!$mgr) {
+            $mgrEmail = !empty($schoolRow['email']) ? $schoolRow['email'] : 'manager_' . strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $schoolRow['school_code'])) . '@sanskaar.io';
+            $mgrCode = 'MGR-' . str_pad((string)$schoolId, 3, '0', STR_PAD_LEFT);
+            $initialHash = password_hash('TempPass@123', PASSWORD_DEFAULT);
+            $insStmt = $pdo->prepare("
+                INSERT INTO staff_members (school_id, staff_code, name, email, password_hash, must_change_password, role, designation, department, salary, status)
+                VALUES (?, ?, 'School Manager', ?, ?, 1, 'School_Manager', 'Institutional Principal & Manager', 'Administration', 75000, 'Active')
+            ");
+            $insStmt->execute([$schoolId, $mgrCode, $mgrEmail, $initialHash]);
+            $newMgrId = (int)$pdo->lastInsertId();
+            $mgr = ['id' => $newMgrId, 'name' => 'School Manager', 'email' => $mgrEmail, 'staff_code' => $mgrCode, 'role' => 'School_Manager'];
+        }
+
+        $mode = $_POST['mode'] ?? 'auto';
+        $newPass = trim($_POST['new_password'] ?? '');
+        $confirmPass = trim($_POST['confirm_password'] ?? '');
+
+        if ($mode === 'manual') {
+            if (strlen($newPass) < 8) {
+                admin_flash('error', 'Password must be at least 8 characters in length.');
+                admin_redirect('schools.php');
+            }
+            if ($newPass !== $confirmPass) {
+                admin_flash('error', 'New password and confirmation password do not match.');
+                admin_redirect('schools.php');
+            }
+            $finalPass = $newPass;
+        } else {
+            $finalPass = 'Mgr!' . bin2hex(random_bytes(3)) . '@' . rand(100, 999);
+        }
+
+        $newHash = password_hash($finalPass, PASSWORD_DEFAULT);
+        $upStmt = $pdo->prepare("UPDATE staff_members SET password_hash = ?, must_change_password = 1 WHERE id = ? AND school_id = ?");
+        $upStmt->execute([$newHash, $mgr['id'], $schoolId]);
+
+        admin_log($pdo, (int)$_SESSION['admin_id'], $schoolId, "Super Admin reset password for School Manager: {$mgr['name']} ({$mgr['staff_code']})", 'Security', 'Success');
+
+        $_SESSION['reset_password_credential'] = [
+            'target_role' => 'School Manager',
+            'target_name' => $mgr['name'],
+            'login_id' => $mgr['email'],
+            'staff_code' => $mgr['staff_code'],
+            'school_name' => $schoolRow['name'],
+            'school_code' => $schoolRow['school_code'],
+            'new_password' => $finalPass
+        ];
+
+        admin_flash('success', "Password successfully reset for School Manager of {$schoolRow['name']}.");
+        admin_redirect('schools.php');
+    }
 }
 
 // Fetch active subscription plans for dropdowns
@@ -355,16 +489,106 @@ try {
     $plans = [];
 }
 
-// Fetch all schools with associated plan name
+// -----------------------------------------------------------------------------
+// Server-Side Search, Multi-Filter, and Pagination Handling
+// -----------------------------------------------------------------------------
+$search = trim($_GET['search'] ?? '');
+$provinceFilter = trim($_GET['province'] ?? 'ALL');
+$planFilter = trim($_GET['plan'] ?? 'ALL');
+$statusFilter = trim($_GET['status'] ?? 'ALL');
+$page = max(1, (int)($_GET['page'] ?? 1));
+$perPage = 15;
+
+$whereClauses = [];
+$params = [];
+
+if ($search !== '') {
+    $whereClauses[] = "(
+        s.name LIKE :s_name 
+        OR s.school_code LIKE :s_code 
+        OR s.phone LIKE :s_phone 
+        OR s.email LIKE :s_email 
+        OR s.address LIKE :s_addr 
+        OR s.city LIKE :s_city 
+        OR s.contact_person LIKE :s_contact
+    )";
+    $searchWildcard = '%' . $search . '%';
+    $params[':s_name'] = $searchWildcard;
+    $params[':s_code'] = $searchWildcard;
+    $params[':s_phone'] = $searchWildcard;
+    $params[':s_email'] = $searchWildcard;
+    $params[':s_addr'] = $searchWildcard;
+    $params[':s_city'] = $searchWildcard;
+    $params[':s_contact'] = $searchWildcard;
+}
+
+if ($provinceFilter !== '' && $provinceFilter !== 'ALL') {
+    $whereClauses[] = "s.province LIKE :province";
+    $params[':province'] = '%' . $provinceFilter . '%';
+}
+
+if ($planFilter !== '' && $planFilter !== 'ALL') {
+    $whereClauses[] = "(p.name = :plan OR s.plan_tier = :plan)";
+    $params[':plan'] = $planFilter;
+}
+
+if ($statusFilter !== '' && $statusFilter !== 'ALL') {
+    $whereClauses[] = "s.status = :status";
+    $params[':status'] = $statusFilter;
+}
+
+$whereSql = !empty($whereClauses) ? 'WHERE ' . implode(' AND ', $whereClauses) : '';
+
+// Count total matching records for pagination
+$totalFilteredSchools = 0;
+try {
+    $countSql = "SELECT COUNT(*) FROM schools s LEFT JOIN subscription_plans p ON p.id = s.plan_id $whereSql";
+    $countStmt = $pdo->prepare($countSql);
+    foreach ($params as $k => $v) {
+        $countStmt->bindValue($k, $v);
+    }
+    $countStmt->execute();
+    $totalFilteredSchools = (int)$countStmt->fetchColumn();
+} catch (PDOException $e) {
+    $totalFilteredSchools = 0;
+}
+
+$totalPages = max(1, (int)ceil($totalFilteredSchools / $perPage));
+if ($page > $totalPages) {
+    $page = $totalPages;
+}
+$offset = ($page - 1) * $perPage;
+
+// Fetch paginated schools with real student/teacher counts and manager details
 $schools = [];
 try {
-    $schools = $pdo->query("SELECT s.*, p.name AS plan_name, p.price_npr AS plan_price 
+    $dataSql = "
+        SELECT s.*, p.name AS plan_name, p.price_npr AS plan_price,
+            (SELECT COUNT(*) FROM students WHERE school_id = s.id) as actual_students,
+            (SELECT COUNT(*) FROM staff_members WHERE school_id = s.id AND role = 'Teacher') as actual_teachers,
+            (SELECT id FROM staff_members WHERE school_id = s.id AND (role = 'School_Manager' OR role LIKE '%Manager%') ORDER BY id ASC LIMIT 1) as manager_id,
+            (SELECT name FROM staff_members WHERE school_id = s.id AND (role = 'School_Manager' OR role LIKE '%Manager%') ORDER BY id ASC LIMIT 1) as manager_name,
+            (SELECT email FROM staff_members WHERE school_id = s.id AND (role = 'School_Manager' OR role LIKE '%Manager%') ORDER BY id ASC LIMIT 1) as manager_email,
+            (SELECT staff_code FROM staff_members WHERE school_id = s.id AND (role = 'School_Manager' OR role LIKE '%Manager%') ORDER BY id ASC LIMIT 1) as manager_code
         FROM schools s 
         LEFT JOIN subscription_plans p ON p.id = s.plan_id 
-        ORDER BY s.id DESC")->fetchAll();
+        $whereSql 
+        ORDER BY s.id DESC 
+        LIMIT :offset, :perPage
+    ";
+    $stmt = $pdo->prepare($dataSql);
+    foreach ($params as $k => $v) {
+        $stmt->bindValue($k, $v);
+    }
+    $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+    $stmt->bindValue(':perPage', $perPage, PDO::PARAM_INT);
+    $stmt->execute();
+    $schools = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
     $schools = [];
 }
+
+$isFilterActive = ($search !== '' || $provinceFilter !== 'ALL' || $planFilter !== 'ALL' || $statusFilter !== 'ALL');
 
 require_once 'includes/header.php';
 require_once 'includes/sidebar.php';
@@ -373,24 +597,110 @@ require_once 'includes/sidebar.php';
 <div id="main-wrapper" class="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
 <?php require_once 'includes/topbar.php'; ?>
 
-  <!-- Flash Notification Banner -->
-  <?php if (!empty($_SESSION['admin_flash'])): 
-      $flash = $_SESSION['admin_flash'];
-      unset($_SESSION['admin_flash']);
-      $isSuccess = ($flash['type'] === 'success');
-      $isWarning = ($flash['type'] === 'warning');
-      $bgClass = $isSuccess ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : ($isWarning ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-rose-50 border-rose-200 text-rose-800');
-      $iconName = $isSuccess ? 'check-circle' : ($isWarning ? 'alert-triangle' : 'alert-circle');
+  <!-- One-Time Initial School Manager Credential Handover (DEF-004 & DEF-003) -->
+  <?php if (!empty($_SESSION['new_school_credentials'])): 
+      $cred = $_SESSION['new_school_credentials'];
+      unset($_SESSION['new_school_credentials']);
   ?>
   <div class="px-4 sm:px-6 lg:px-8 pt-4">
-    <div class="p-3.5 rounded-xl border flex items-center justify-between <?php echo $bgClass; ?>">
-      <div class="flex items-center gap-2.5 text-xs font-semibold">
-        <i data-lucide="<?php echo $iconName; ?>" class="w-4 h-4 shrink-0"></i>
-        <span><?php echo htmlspecialchars($flash['message']); ?></span>
+    <div class="p-5 rounded-2xl border-2 border-emerald-300 bg-emerald-50 text-slate-800 space-y-3 shadow-md">
+      <div class="flex items-center justify-between border-b border-emerald-200 pb-3">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold">
+            <i data-lucide="shield-check" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-black text-emerald-950">School Onboarded: Initial School Manager Credentials</h3>
+            <p class="text-[11px] text-emerald-700">Copy and securely deliver these one-time setup credentials to the institutional administrator.</p>
+          </div>
+        </div>
+        <button onclick="this.closest('.p-5').remove()" class="text-slate-400 hover:text-slate-600 text-xs font-semibold px-2 py-1 rounded-lg hover:bg-emerald-100">
+          Dismiss
+        </button>
       </div>
-      <button onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600">
-        <i data-lucide="x" class="w-4 h-4"></i>
-      </button>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+        <div class="p-3 bg-white rounded-xl border border-emerald-200">
+          <span class="text-slate-400 block text-[10px] uppercase font-bold">School Institution</span>
+          <strong class="text-slate-900 font-bold"><?php echo htmlspecialchars($cred['school_name']); ?></strong>
+          <span class="text-[10px] font-mono text-emerald-700 block">Code: <?php echo htmlspecialchars($cred['school_code']); ?></span>
+        </div>
+        <div class="p-3 bg-white rounded-xl border border-emerald-200">
+          <span class="text-slate-400 block text-[10px] uppercase font-bold">Manager Login Email</span>
+          <strong class="text-slate-900 font-bold"><?php echo htmlspecialchars($cred['manager_email']); ?></strong>
+          <span class="text-[10px] font-mono text-slate-500 block">Staff ID: <?php echo htmlspecialchars($cred['staff_code']); ?></span>
+        </div>
+        <div class="p-3 bg-white rounded-xl border border-emerald-200">
+          <span class="text-slate-400 block text-[10px] uppercase font-bold">Temporary Password</span>
+          <div class="font-mono font-black text-sm text-slate-900 select-all tracking-wider">
+            <?php echo htmlspecialchars($cred['initial_password']); ?>
+          </div>
+          <span class="text-[10px] text-amber-600 font-bold block mt-0.5">First-login change required</span>
+        </div>
+        <div class="p-3 bg-white rounded-xl border border-emerald-200 flex flex-col justify-between">
+          <span class="text-slate-400 block text-[10px] uppercase font-bold">Actions</span>
+          <button onclick="navigator.clipboard.writeText('School Code: <?php echo addslashes($cred['school_code']); ?>\nEmail: <?php echo addslashes($cred['manager_email']); ?>\nTemporary Password: <?php echo addslashes($cred['initial_password']); ?>\nLogin URL: http://' + window.location.host + '/school/login.php'); Toast.success('Copied!', 'Complete onboarding credentials copied to clipboard.');" class="w-full py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-2xs">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            <span>Copy All Credentials</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="text-[11px] text-emerald-800 bg-emerald-100/60 p-2.5 rounded-xl border border-emerald-200 flex items-center gap-2">
+        <i data-lucide="info" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+        <span>Security Note: This temporary password will <strong>not be displayed again</strong>. The School Manager account has been initialized with <code>must_change_password = 1</code> and will be prompted to set a private password immediately upon first sign-in.</span>
+      </div>
+    </div>
+  </div>
+  <?php endif; ?>
+
+  <!-- One-Time Reset Password Handover Banner (Super Admin Level) -->
+  <?php if (!empty($_SESSION['reset_password_credential'])): 
+      $rCred = $_SESSION['reset_password_credential'];
+      unset($_SESSION['reset_password_credential']);
+  ?>
+  <div class="px-4 sm:px-6 lg:px-8 pt-4">
+    <div class="p-5 rounded-2xl border-2 border-indigo-300 bg-indigo-50 text-slate-800 space-y-3 shadow-md">
+      <div class="flex items-center justify-between border-b border-indigo-200 pb-3">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold">
+            <i data-lucide="key-round" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-black text-indigo-950">Password Reset: One-Time Credential Handover</h3>
+            <p class="text-[11px] text-indigo-700">Deliver these setup credentials to the user. They must change this password upon their next login.</p>
+          </div>
+        </div>
+        <button onclick="this.closest('.p-5').remove()" class="text-slate-400 hover:text-slate-600 text-xs font-semibold px-2 py-1 rounded-lg hover:bg-indigo-100">
+          Dismiss
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+        <div class="p-3 bg-white rounded-xl border border-indigo-200">
+          <span class="text-slate-400 block text-[10px] uppercase font-bold">Target Account</span>
+          <strong class="text-slate-900 font-bold"><?php echo htmlspecialchars($rCred['target_name']); ?></strong>
+          <span class="text-[10px] font-mono text-indigo-700 block"><?php echo htmlspecialchars($rCred['target_role']); ?> (<?php echo htmlspecialchars($rCred['school_name'] ?? ''); ?>)</span>
+        </div>
+        <div class="p-3 bg-white rounded-xl border border-indigo-200">
+          <span class="text-slate-400 block text-[10px] uppercase font-bold">Login Identifier (Email / ID)</span>
+          <span class="font-mono text-slate-900 font-bold break-all"><?php echo htmlspecialchars($rCred['login_id']); ?></span>
+          <span class="text-[10px] font-mono text-slate-400 block">Code: <?php echo htmlspecialchars($rCred['staff_code'] ?? '-'); ?></span>
+        </div>
+        <div class="p-3 bg-white rounded-xl border border-indigo-200">
+          <span class="text-slate-400 block text-[10px] uppercase font-bold">New Temporary Password</span>
+          <span class="font-mono text-indigo-700 font-black text-sm tracking-wider" id="rst-pass-val"><?php echo htmlspecialchars($rCred['new_password']); ?></span>
+          <span class="text-[10px] text-amber-600 block font-semibold">One-time view only</span>
+        </div>
+        <div class="p-3 bg-white rounded-xl border border-indigo-200 flex flex-col justify-center gap-1.5">
+          <button type="button" onclick="navigator.clipboard.writeText('<?php echo addslashes($rCred['new_password']); ?>'); this.innerText='Password Copied!';" class="w-full py-1.5 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-colors shadow-xs">
+            Copy Password
+          </button>
+          <button type="button" onclick="navigator.clipboard.writeText('Login ID: <?php echo addslashes($rCred['login_id']); ?>\nPassword: <?php echo addslashes($rCred['new_password']); ?>\nPortal: <?php echo htmlspecialchars($rCred['school_name'] ?? ''); ?>'); this.innerText='All Details Copied!';" class="w-full py-1.5 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] transition-colors">
+            Copy All Details
+          </button>
+        </div>
+      </div>
     </div>
   </div>
   <?php endif; ?>
@@ -412,38 +722,67 @@ require_once 'includes/sidebar.php';
         </div>
       </div>
 
-      <!-- Filters & Search Bar -->
-      <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs mb-6 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+      <!-- Filters & Search Bar Form -->
+      <form method="GET" action="schools.php" class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs mb-6 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         <div class="flex-1 relative">
           <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
           <input 
             type="text" 
+            name="search"
             id="school-search-input"
+            value="<?php echo htmlspecialchars($search); ?>"
             oninput="filterSchools()"
             data-i18n-placeholder="school_search_placeholder"
             placeholder="<?php echo t('school_search_placeholder', 'Search school by name, code, contact, or city...'); ?>"
-            class="w-full pl-10 pr-4 py-2 text-xs bg-slate-50 rounded-xl border border-slate-200 focus:outline-none focus:border-[#E8752F] text-slate-900"
+            class="w-full pl-10 pr-10 py-2 text-xs bg-slate-50 rounded-xl border border-slate-200 focus:outline-none focus:border-[#E8752F] text-slate-900"
           >
+          <?php if ($search !== ''): ?>
+            <a href="schools.php<?php 
+              $q = [];
+              if ($provinceFilter !== 'ALL') $q['province'] = $provinceFilter;
+              if ($planFilter !== 'ALL') $q['plan'] = $planFilter;
+              if ($statusFilter !== 'ALL') $q['status'] = $statusFilter;
+              echo !empty($q) ? '?' . http_build_query($q) : '';
+            ?>" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5">
+              <i data-lucide="x-circle" class="w-3.5 h-3.5"></i>
+            </a>
+          <?php endif; ?>
         </div>
-        <div class="flex items-center gap-2">
-          <select id="province-filter" onchange="filterSchools()" class="px-3 py-2 text-xs bg-slate-50 rounded-xl border border-slate-200 text-slate-700 font-medium focus:outline-none">
-            <option value="ALL">All Provinces</option>
-            <option value="Bagmati">Bagmati Province</option>
-            <option value="Gandaki">Gandaki Province</option>
-            <option value="Koshi">Koshi Province</option>
-            <option value="Lumbini">Lumbini Province</option>
-            <option value="Madhesh">Madhesh Province</option>
-            <option value="Karnali">Karnali Province</option>
-            <option value="Sudurpashchim">Sudurpashchim Province</option>
+        <div class="flex flex-wrap items-center gap-2">
+          <select name="province" id="province-filter" onchange="this.form.submit()" class="px-3 py-2 text-xs bg-slate-50 rounded-xl border border-slate-200 text-slate-700 font-medium focus:outline-none">
+            <option value="ALL" <?php echo $provinceFilter === 'ALL' ? 'selected' : ''; ?>>All Provinces</option>
+            <option value="Bagmati" <?php echo $provinceFilter === 'Bagmati' ? 'selected' : ''; ?>>Bagmati Province</option>
+            <option value="Gandaki" <?php echo $provinceFilter === 'Gandaki' ? 'selected' : ''; ?>>Gandaki Province</option>
+            <option value="Koshi" <?php echo $provinceFilter === 'Koshi' ? 'selected' : ''; ?>>Koshi Province</option>
+            <option value="Lumbini" <?php echo $provinceFilter === 'Lumbini' ? 'selected' : ''; ?>>Lumbini Province</option>
+            <option value="Madhesh" <?php echo $provinceFilter === 'Madhesh' ? 'selected' : ''; ?>>Madhesh Province</option>
+            <option value="Karnali" <?php echo $provinceFilter === 'Karnali' ? 'selected' : ''; ?>>Karnali Province</option>
+            <option value="Sudurpashchim" <?php echo $provinceFilter === 'Sudurpashchim' ? 'selected' : ''; ?>>Sudurpashchim Province</option>
           </select>
-          <select id="plan-filter" onchange="filterSchools()" class="px-3 py-2 text-xs bg-slate-50 rounded-xl border border-slate-200 text-slate-700 font-medium focus:outline-none">
-            <option value="ALL">All Plans</option>
+          <select name="plan" id="plan-filter" onchange="this.form.submit()" class="px-3 py-2 text-xs bg-slate-50 rounded-xl border border-slate-200 text-slate-700 font-medium focus:outline-none">
+            <option value="ALL" <?php echo $planFilter === 'ALL' ? 'selected' : ''; ?>>All Plans</option>
             <?php foreach ($plans as $p): ?>
-              <option value="<?php echo admin_e($p['name']); ?>"><?php echo admin_e($p['name']); ?></option>
+              <option value="<?php echo admin_e($p['name']); ?>" <?php echo $planFilter === $p['name'] ? 'selected' : ''; ?>><?php echo admin_e($p['name']); ?></option>
             <?php endforeach; ?>
           </select>
+          <select name="status" id="status-filter" onchange="this.form.submit()" class="px-3 py-2 text-xs bg-slate-50 rounded-xl border border-slate-200 text-slate-700 font-medium focus:outline-none">
+            <option value="ALL" <?php echo $statusFilter === 'ALL' ? 'selected' : ''; ?>>All Statuses</option>
+            <option value="Active" <?php echo $statusFilter === 'Active' ? 'selected' : ''; ?>>Active</option>
+            <option value="Inactive" <?php echo $statusFilter === 'Inactive' ? 'selected' : ''; ?>>Inactive</option>
+            <option value="Suspended" <?php echo $statusFilter === 'Suspended' ? 'selected' : ''; ?>>Suspended</option>
+            <option value="Prospect" <?php echo $statusFilter === 'Prospect' ? 'selected' : ''; ?>>Prospect</option>
+          </select>
+          <button type="submit" class="px-3 py-2 text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white rounded-xl transition-colors">
+            Search
+          </button>
+          <?php if ($isFilterActive): ?>
+            <a href="schools.php" class="px-3 py-2 text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-xl border border-rose-200 transition-colors flex items-center gap-1">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              <span>Clear</span>
+            </a>
+          <?php endif; ?>
         </div>
-      </div>
+      </form>
 
       <!-- Schools Directory Table -->
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
@@ -500,8 +839,8 @@ require_once 'includes/sidebar.php';
                   <div class="font-medium text-slate-800"><?php echo admin_e($school['contact_person'] ?: '-'); ?></div>
                   <div class="text-[11px] text-slate-400"><?php echo admin_e($school['phone'] ?: $school['email'] ?: '-'); ?></div>
                 </td>
-                <td class="py-3 px-3 font-semibold text-slate-700"><?php echo number_format((int) $school['student_count']); ?></td>
-                <td class="py-3 px-3 font-medium text-slate-600"><?php echo number_format((int) $school['teacher_count']); ?></td>
+                <td class="py-3 px-3 font-semibold text-slate-700"><?php echo number_format((int) ($school['actual_students'] ?? 0)); ?></td>
+                <td class="py-3 px-3 font-medium text-slate-600"><?php echo number_format((int) ($school['actual_teachers'] ?? 0)); ?></td>
                 <td class="py-3 px-3">
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
                     <?php echo admin_e($displayPlan); ?>
@@ -520,6 +859,12 @@ require_once 'includes/sidebar.php';
                     </a>
                     <button type="button" onclick='openEditSchoolModal(<?php echo json_encode($school, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>)' class="p-1.5 rounded-lg text-slate-500 hover:text-[#E8752F] hover:bg-slate-100 transition-colors" title="Edit School Details">
                       <i data-lucide="edit-3" class="w-4 h-4"></i>
+                    </button>
+                    <button type="button" 
+                        onclick='openManagerPasswordModal(<?php echo (int)$school["id"]; ?>, <?php echo json_encode($school["name"]); ?>, <?php echo json_encode($school["school_code"]); ?>, <?php echo json_encode($school["manager_email"] ?? $school["email"] ?? ""); ?>, <?php echo json_encode($school["manager_code"] ?? ""); ?>, <?php echo json_encode($school["manager_name"] ?? "School Manager"); ?>)' 
+                        class="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors" 
+                        title="Manage School Manager Login & Password">
+                      <i data-lucide="key-round" class="w-4 h-4"></i>
                     </button>
                     <?php if ($school['status'] === 'Active'): ?>
                     <form method="POST" action="schools.php" class="inline m-0" onsubmit="return confirm('Deactivate <?php echo addslashes($school['name']); ?>?');">
@@ -552,21 +897,77 @@ require_once 'includes/sidebar.php';
                 </td>
               </tr>
               <?php endforeach; ?>
-              <tr id="no-schools-row" style="<?php echo empty($schools) ? '' : 'display: none;'; ?>">
-                <td colspan="9" class="py-8 text-center text-slate-400">
-                  <?php echo empty($schools) ? 'No schools registered yet. Click &quot;Onboard New School&quot; to add your first institution.' : 'No matching schools found for the selected search or filters.'; ?>
+              
+              <?php if (empty($schools)): ?>
+              <tr id="no-schools-row">
+                <td colspan="9" class="py-12 text-center text-slate-500">
+                  <div class="flex flex-col items-center justify-center">
+                    <?php if ($isFilterActive): ?>
+                      <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mb-3">
+                        <i data-lucide="search-x" class="w-6 h-6"></i>
+                      </div>
+                      <h3 class="text-sm font-bold text-slate-800">
+                        <?php echo $search !== '' ? 'No schools found matching &ldquo;' . htmlspecialchars($search) . '&rdquo;' : 'No schools found matching selected filters'; ?>
+                      </h3>
+                      <p class="text-xs text-slate-400 mt-1">Try refining your search keyword or clearing the active filters.</p>
+                      <a href="schools.php" class="mt-4 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors inline-flex items-center gap-2">
+                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                        <span>Clear Search &amp; Filters</span>
+                      </a>
+                    <?php else: ?>
+                      <div class="w-12 h-12 rounded-2xl bg-orange-50 text-[#E8752F] flex items-center justify-center mb-3">
+                        <i data-lucide="building-2" class="w-6 h-6"></i>
+                      </div>
+                      <h3 class="text-sm font-bold text-slate-800">No schools registered yet</h3>
+                      <p class="text-xs text-slate-400 mt-1">Click &ldquo;Onboard New School&rdquo; to register your first tenant institution.</p>
+                    <?php endif; ?>
+                  </div>
                 </td>
               </tr>
+              <?php endif; ?>
             </tbody>
           </table>
         </div>
-        <div class="p-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-          <span id="schools-count-label">Showing <?php echo count($schools); ?> schools</span>
-          <div class="flex gap-1">
-            <button class="px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50 text-slate-600 disabled:opacity-50">Prev</button>
-            <button class="px-2.5 py-1 rounded bg-[#E8752F] text-white font-bold">1</button>
-            <button class="px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50 text-slate-600">Next</button>
+        <div class="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+          <span id="schools-count-label">
+            Showing <?php echo count($schools); ?> of <?php echo $totalFilteredSchools; ?> schools
+            <?php if ($totalPages > 1): ?>(Page <?php echo $page; ?> of <?php echo $totalPages; ?>)<?php endif; ?>
+          </span>
+          <?php if ($totalPages > 1): 
+            $paginationParams = [];
+            if ($search !== '') $paginationParams['search'] = $search;
+            if ($provinceFilter !== 'ALL') $paginationParams['province'] = $provinceFilter;
+            if ($planFilter !== 'ALL') $paginationParams['plan'] = $planFilter;
+            if ($statusFilter !== 'ALL') $paginationParams['status'] = $statusFilter;
+            $buildPageUrl = function($p) use ($paginationParams) {
+                $params = array_merge($paginationParams, ['page' => $p]);
+                return 'schools.php?' . http_build_query($params);
+            };
+          ?>
+          <div class="flex items-center gap-1">
+            <?php if ($page > 1): ?>
+              <a href="<?php echo $buildPageUrl($page - 1); ?>" class="px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50 text-slate-600 transition-colors">Prev</a>
+            <?php else: ?>
+              <span class="px-2.5 py-1 rounded border border-slate-100 text-slate-300 cursor-not-allowed">Prev</span>
+            <?php endif; ?>
+
+            <?php for ($i = 1; $i <= $totalPages; $i++): ?>
+              <?php if ($i === $page): ?>
+                <span class="px-2.5 py-1 rounded bg-[#E8752F] text-white font-bold"><?php echo $i; ?></span>
+              <?php elseif ($i <= 3 || $i >= $totalPages - 2 || abs($i - $page) <= 1): ?>
+                <a href="<?php echo $buildPageUrl($i); ?>" class="px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50 text-slate-600 transition-colors"><?php echo $i; ?></a>
+              <?php elseif ($i == 4 || $i == $totalPages - 3): ?>
+                <span class="px-1 text-slate-400">...</span>
+              <?php endif; ?>
+            <?php endfor; ?>
+
+            <?php if ($page < $totalPages): ?>
+              <a href="<?php echo $buildPageUrl($page + 1); ?>" class="px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50 text-slate-600 transition-colors">Next</a>
+            <?php else: ?>
+              <span class="px-2.5 py-1 rounded border border-slate-100 text-slate-300 cursor-not-allowed">Next</span>
+            <?php endif; ?>
           </div>
+          <?php endif; ?>
         </div>
       </div>
 
@@ -1109,7 +1510,122 @@ function openEditSchoolModal(school) {
   if (window.lucide) lucide.createIcons();
 }
 
+function openManagerPasswordModal(schoolId, schoolName, schoolCode, managerEmail, managerCode, managerName) {
+  document.getElementById('mgr_modal_school_id').value = schoolId;
+  document.getElementById('mgr-modal-school-name').innerText = schoolName;
+  document.getElementById('mgr-modal-code').innerText = schoolCode;
+  document.getElementById('mgr-modal-name').innerText = managerName || 'School Manager';
+  document.getElementById('mgr-modal-email').innerText = managerEmail || 'Will be provisioned on reset';
+  
+  document.querySelector('input[name="mode"][value="auto"]').checked = true;
+  toggleManagerPasswordMode('auto');
+  
+  ModalManager.open('manager-password-modal');
+  if (window.lucide) lucide.createIcons();
+}
+
+function toggleManagerPasswordMode(mode) {
+  const manualBox = document.getElementById('mgr-manual-pass-inputs');
+  const passInp = document.getElementById('mgr_new_password');
+  const confInp = document.getElementById('mgr_confirm_password');
+  if (mode === 'manual') {
+    manualBox.classList.remove('hidden');
+    passInp.required = true;
+    confInp.required = true;
+  } else {
+    manualBox.classList.add('hidden');
+    passInp.required = false;
+    confInp.required = false;
+    passInp.value = '';
+    confInp.value = '';
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   if (window.lucide) lucide.createIcons();
 });
 </script>
+
+<!-- Manage School Manager Login & Password Modal -->
+<div id="manager-password-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs hidden p-4">
+  <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+    <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+          <i data-lucide="key-round" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <h3 class="font-bold text-slate-900 text-sm">School Manager Credentials</h3>
+          <p class="text-[11px] text-slate-500" id="mgr-modal-school-name">School Name</p>
+        </div>
+      </div>
+      <button type="button" onclick="ModalManager.close('manager-password-modal')" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+
+    <form method="POST" action="schools.php" class="mt-4 space-y-4">
+      <input type="hidden" name="csrf_token" value="<?php echo $csrfToken; ?>">
+      <input type="hidden" name="action" value="reset_manager_password">
+      <input type="hidden" name="school_id" id="mgr_modal_school_id" value="">
+
+      <!-- Account Info Preview -->
+      <div class="p-3 bg-slate-50 rounded-xl border border-slate-200/80 space-y-1.5 text-xs">
+        <div class="flex justify-between">
+          <span class="text-slate-500">School Code:</span>
+          <span class="font-mono font-bold text-slate-800" id="mgr-modal-code">-</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-500">Manager Name:</span>
+          <span class="font-semibold text-slate-800" id="mgr-modal-name">School Manager</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-slate-500">Login Identifier (Email):</span>
+          <span class="font-mono font-bold text-indigo-700 break-all" id="mgr-modal-email">-</span>
+        </div>
+      </div>
+
+      <!-- Password Options -->
+      <div class="space-y-2">
+        <label class="block text-xs font-bold text-slate-700">Password Action Mode</label>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 has-checked:border-indigo-500 has-checked:bg-indigo-50/40">
+            <input type="radio" name="mode" value="auto" checked onchange="toggleManagerPasswordMode(this.value)" class="text-indigo-600 focus:ring-0">
+            <span class="font-semibold text-slate-800">Auto-Generate</span>
+          </label>
+          <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 has-checked:border-indigo-500 has-checked:bg-indigo-50/40">
+            <input type="radio" name="mode" value="manual" onchange="toggleManagerPasswordMode(this.value)" class="text-indigo-600 focus:ring-0">
+            <span class="font-semibold text-slate-800">Manual Entry</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Manual Password Inputs (hidden by default) -->
+      <div id="mgr-manual-pass-inputs" class="space-y-3 hidden">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">New Password (min 8 chars) *</label>
+          <input type="password" name="new_password" id="mgr_new_password" placeholder="••••••••" minlength="8" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-500">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Confirm New Password *</label>
+          <input type="password" name="confirm_password" id="mgr_confirm_password" placeholder="••••••••" minlength="8" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-500">
+        </div>
+      </div>
+
+      <div class="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-800 flex items-start gap-2">
+        <i data-lucide="shield-alert" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+        <span>Resetting credentials will invalidate the current password and mandate a first-login password change. The new password will be displayed once after submission.</span>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button type="button" onclick="ModalManager.close('manager-password-modal')" class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">
+          Cancel
+        </button>
+        <button type="submit" class="px-4 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl transition-colors shadow-xs flex items-center gap-1.5">
+          <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+          <span>Save & Reset Credentials</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

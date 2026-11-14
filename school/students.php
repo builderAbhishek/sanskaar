@@ -106,6 +106,39 @@ require_once 'includes/sidebar.php';
   <main class="flex-1 overflow-y-auto overflow-x-hidden bg-slate-50/70 p-4 sm:p-6 lg:p-8">
     <div class="max-w-7xl mx-auto w-full">
       
+      <!-- One-Time Initial Student Credential Handover (DEF-003) -->
+      <?php if (!empty($_SESSION['new_student_credentials'])): 
+          $stCred = $_SESSION['new_student_credentials'];
+          unset($_SESSION['new_student_credentials']);
+      ?>
+      <div class="mb-6 p-4 rounded-2xl border-2 border-amber-300 bg-amber-50 text-slate-800 space-y-2 shadow-sm">
+        <div class="flex items-center justify-between border-b border-amber-200 pb-2">
+          <div class="flex items-center gap-2 text-xs font-bold text-amber-900 uppercase tracking-wider">
+            <i data-lucide="key" class="w-4 h-4 text-amber-600"></i>
+            <span>One-Time Initial Student Portal Credentials (Copy Now)</span>
+          </div>
+          <button onclick="this.closest('.mb-6').remove()" class="text-slate-400 hover:text-slate-600 text-xs">Dismiss</button>
+        </div>
+        <p class="text-xs text-amber-800">
+          Student <strong><?php echo htmlspecialchars($stCred['name']); ?></strong> (Student Code: <code><?php echo htmlspecialchars($stCred['student_code']); ?></code>, Admission No: <code><?php echo htmlspecialchars($stCred['admission_no']); ?></code>) has been admitted. Please securely provide these initial login credentials to the student or their guardian. They will be required to change their temporary password upon first sign-in.
+        </p>
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <div class="text-xs bg-white px-3 py-1.5 rounded-xl border border-amber-300">
+            <span class="text-slate-400">School Code:</span> <strong>KVSS-27014</strong>
+          </div>
+          <div class="text-xs bg-white px-3 py-1.5 rounded-xl border border-amber-300">
+            <span class="text-slate-400">Login ID / Code:</span> <strong><?php echo htmlspecialchars($stCred['student_code']); ?></strong> (or <code><?php echo htmlspecialchars($stCred['admission_no']); ?></code>)
+          </div>
+          <div class="text-xs bg-white px-3 py-1.5 rounded-xl border border-amber-300">
+            <span class="text-slate-400">Temporary Password:</span> <strong class="font-mono text-slate-900 font-bold select-all"><?php echo htmlspecialchars($stCred['initial_password']); ?></strong>
+          </div>
+          <button onclick="navigator.clipboard.writeText('Student: <?php echo addslashes($stCred['name']); ?>\nSchool Code: KVSS-27014\nStudent ID: <?php echo addslashes($stCred['student_code']); ?>\nAdmission No: <?php echo addslashes($stCred['admission_no']); ?>\nTemporary Password: <?php echo addslashes($stCred['initial_password']); ?>\nPortal: http://' + window.location.host + '/student/login.php'); Toast.success('Copied', 'Student credentials copied to clipboard');" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-colors">
+            Copy Credentials
+          </button>
+        </div>
+      </div>
+      <?php endif; ?>
+
       <!-- Header -->
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
