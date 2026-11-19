@@ -4,7 +4,7 @@ require_once __DIR__ . '/../config/auth_security.php';
 require_once __DIR__ . '/includes/db.php';
 
 // Redirect if already authenticated as School Manager
-if (!empty($_SESSION['staff_id']) && ($_SESSION['staff_role'] ?? '') === 'School_Manager') {
+if ((!empty($_SESSION['manager_id']) || !empty($_SESSION['staff_id'])) && ($_SESSION['staff_role'] ?? '') === 'School_Manager') {
     if (!empty($_SESSION['must_change_password'])) {
         header("Location: change-password.php");
     } else {
@@ -56,48 +56,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error = "Please provide school code, manager email / staff ID, and password.";
             } else {
                 try {
-                    $stmt = $pdo->prepare("
-                        SELECT sm.id, sm.school_id, sm.staff_code, sm.name, sm.email, sm.password_hash, 
-                               sm.must_change_password, sm.role, sm.status, 
-                               s.school_code, s.name as school_name, s.status as school_status
-                        FROM staff_members sm
-                        JOIN schools s ON s.id = sm.school_id
-                        WHERE (LOWER(sm.email) = LOWER(?) OR UPPER(sm.staff_code) = UPPER(?))
-                          AND UPPER(s.school_code) = UPPER(?)
-                          AND sm.role = 'School_Manager'
-                        LIMIT 1
-                    ");
-                    $stmt->execute([$identifier, $identifier, $schoolCode]);
-                    $user = $stmt->fetch();
+                    $user = sanskaar_v2_authenticate($pdo, 'School_Manager', $identifier, $password, $schoolCode, $isDev);
 
-                    $isValid = false;
-                    if ($user && ($user['status'] ?? 'Active') === 'Active' && ($user['school_status'] ?? 'Active') === 'Active') {
-                        if (password_verify($password, $user['password_hash'])) {
-                            $isValid = true;
-                        } elseif ($isDev && $password === 'SanskaarKVSS2083') {
-                            $isValid = true;
-                        }
-                    }
-
-                    if ($isValid) {
+                    if ($user) {
                         sanskaar_throttle_reset('school_manager');
-                        session_regenerate_id(true);
-
-                        $_SESSION['staff_id'] = (int)$user['id'];
-                        $_SESSION['staff_name'] = $user['name'];
-                        $_SESSION['staff_role'] = 'School_Manager';
-                        $_SESSION['user_type'] = 'school_manager';
-                        $_SESSION['user_id'] = (int)$user['id'];
-                        $_SESSION['school_id'] = (int)$user['school_id'];
-                        $_SESSION['school_code'] = $user['school_code'];
-                        $_SESSION['school_name'] = $user['school_name'];
-                        $_SESSION['must_change_password'] = (int)($user['must_change_password'] ?? 0);
+                        sanskaar_v2_establish_session('School_Manager', $user);
+                        sanskaar_v2_touch_login($pdo, 'School_Manager', (int)$user['id']);
 
                         if (function_exists('school_log')) {
                             school_log($pdo, (int)$user['school_id'], (int)$user['id'], 'School Manager Login Successful', 'Authentication', 'SUCCESS');
                         }
 
-                        if ($_SESSION['must_change_password'] === 1) {
+                        if (!empty($_SESSION['must_change_password'])) {
                             header("Location: change-password.php");
                         } else {
                             header("Location: index.php");

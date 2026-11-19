@@ -11,15 +11,30 @@ $pageTitle = 'Teacher Dashboard';
 $breadcrumb = 'Overview';
 
 // 1. Teacher Profile Info
-$stmt = $pdo->prepare("SELECT * FROM staff_members WHERE id = ? AND school_id = ? LIMIT 1");
-$stmt->execute([$teacherId, $schoolId]);
-$teacher = $stmt->fetch() ?: [
-    'name' => 'Mrs. Sunita Shrestha',
-    'designation' => 'HOD Mathematics & SEE Coordinator',
-    'department' => 'Mathematics',
-    'staff_code' => 'TCH-002',
-    'attendance_rate' => '98.5%'
-];
+$teacher = null;
+try {
+    $stmt = $pdo->prepare("SELECT id, school_id, employee_code as staff_code, name, email, phone, designation, department, qualification, photo_path FROM teachers WHERE id = ? AND school_id = ? LIMIT 1");
+    $stmt->execute([$teacherId, $schoolId]);
+    $teacher = $stmt->fetch();
+} catch (Exception $e) {}
+
+if (!$teacher) {
+    try {
+        $stmt = $pdo->prepare("SELECT * FROM staff_members WHERE id = ? AND school_id = ? LIMIT 1");
+        $stmt->execute([$teacherId, $schoolId]);
+        $teacher = $stmt->fetch();
+    } catch (Exception $e) {}
+}
+
+if (!$teacher) {
+    $teacher = [
+        'name' => $_SESSION['teacher_name'] ?? 'Faculty Member',
+        'designation' => 'Faculty Teacher',
+        'department' => 'Academics',
+        'staff_code' => $_SESSION['teacher_employee_code'] ?? 'TCH-001',
+        'attendance_rate' => '98.5%'
+    ];
+}
 
 // 2. Fetch Assigned Classes & Sections
 $stmt = $pdo->prepare("

@@ -104,6 +104,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $paymentDate,
             $status
         ]);
+        $invoiceId = (int)$pdo->lastInsertId();
+
+        // Populate V2 fee_invoice_items
+        try {
+            $itemStmt = $pdo->prepare("
+                INSERT INTO fee_invoice_items (school_id, invoice_id, fee_head, description, quantity, unit_amount, line_amount)
+                VALUES (?, ?, ?, ?, 1, ?, ?)
+            ");
+            if ($tuitionFee > 0) $itemStmt->execute([$schoolId, $invoiceId, 'Tuition Fee', 'Quarterly Tuition', $tuitionFee, $tuitionFee]);
+            if ($transportFee > 0) $itemStmt->execute([$schoolId, $invoiceId, 'Transport Fee', 'School Bus Route', $transportFee, $transportFee]);
+            if ($labFee > 0) $itemStmt->execute([$schoolId, $invoiceId, 'Lab Fee', 'Science & Practical Lab', $labFee, $labFee]);
+            if (($compFee + $examFee) > 0) $itemStmt->execute([$schoolId, $invoiceId, 'Activity & Exam Fee', 'Computer & Examination Charges', $compFee + $examFee, $compFee + $examFee]);
+        } catch (\Throwable $t) {}
+
+        // Populate V2 fee_payments
+        try {
+            $accountantId = (int)($_SESSION['accountant_id'] ?? $_SESSION['staff_id'] ?? 0);
+            $payStmt = $pdo->prepare("
+                INSERT INTO fee_payments 
+                (school_id, invoice_id, receipt_no, payment_date, amount, currency_code, payment_method, transaction_ref, received_by_accountant_id, status)
+                VALUES (?, ?, ?, NOW(), ?, 'NPR', ?, ?, ?, 'SUCCESS')
+            ");
+            $payStmt->execute([
+                $schoolId,
+                $invoiceId,
+                $receiptNo,
+                $paidAmount,
+                $paymentMode,
+                $transactionRef,
+                $accountantId > 0 ? $accountantId : null
+            ]);
+        } catch (\Throwable $t) {}
 
         // Double-entry Accounting Voucher (Atomic numbering)
         $maxVchId = (int)$pdo->query("SELECT IFNULL(MAX(id), 0) FROM accounting_vouchers")->fetchColumn() + 1;

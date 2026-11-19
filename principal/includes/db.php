@@ -67,10 +67,10 @@ function principal_auth_check(): void {
         header("Location: login.php");
         exit;
     }
-    // Verify role is permitted (Principal or School Manager / Admin fallback)
-    $allowedRoles = ['Principal', 'School_Manager', 'Admin'];
+    // Enforce strict independent role boundaries: School Manager is strictly locked out of Principal portal
     $role = $_SESSION['staff_role'] ?? '';
-    if (!in_array($role, $allowedRoles, true)) {
+    $isSuperAdmin = !empty($_SESSION['admin_id']);
+    if ($role === 'School_Manager' || ($role !== 'Principal' && !$isSuperAdmin)) {
         header("Location: login.php?error=unauthorized");
         exit;
     }

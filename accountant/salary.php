@@ -75,6 +75,16 @@ $totalEPF = 0.0;
 $totalCIT = 0.0;
 
 try {
+    $empUnionSql = "
+        SELECT id, employee_code as staff_code, name, designation, department, COALESCE(basic_salary, 65000.00) as salary FROM teachers WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+        UNION ALL
+        SELECT id, employee_code as staff_code, name, designation, department, COALESCE(salary_amount, 35000.00) as salary FROM staff WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+        UNION ALL
+        SELECT id, employee_code as staff_code, name, designation, 'Accounts' as department, 65000.00 as salary FROM accountants WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+        UNION ALL
+        SELECT id, employee_code as staff_code, name, designation, 'Administration' as department, 100000.00 as salary FROM principals WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+    ";
+
     $stmt = $pdo->prepare("
         SELECT sm.id as staff_id, sm.name, sm.designation, sm.department, sm.salary as base_salary,
                COALESCE(ss.basic_salary, sm.salary) as basic_pay,
@@ -84,13 +94,31 @@ try {
                COALESCE(ss.status, 'Paid') as payment_status,
                COALESCE(ss.paid_date, '2083-08-01') as paid_date,
                COALESCE(ss.transaction_ref, 'NABIL/SAL/001') as transaction_ref
-        FROM staff_members sm
-        LEFT JOIN staff_salaries ss ON ss.staff_id = sm.id AND ss.school_id = sm.school_id AND ss.salary_month = ?
-        WHERE sm.school_id = ? AND sm.status = 'Active'
+        FROM ($empUnionSql) sm
+        LEFT JOIN staff_salaries ss ON ss.staff_id = sm.id AND ss.school_id = ? AND ss.salary_month = ?
         ORDER BY sm.id ASC
     ");
-    $stmt->execute([$salaryMonth, $schoolId]);
+    $stmt->execute([$schoolId, $schoolId, $schoolId, $schoolId, $schoolId, $salaryMonth]);
     $staffList = $stmt->fetchAll();
+
+    if (empty($staffList)) {
+        $stmtLegacy = $pdo->prepare("
+            SELECT sm.id as staff_id, sm.name, sm.designation, sm.department, sm.salary as base_salary,
+                   COALESCE(ss.basic_salary, sm.salary) as basic_pay,
+                   COALESCE(ss.allowance, sm.salary * 0.15) as allowance,
+                   COALESCE(ss.deduction, sm.salary * 0.12) as deduction,
+                   COALESCE(ss.net_salary, (sm.salary + (sm.salary * 0.15) - (sm.salary * 0.12))) as net_payable,
+                   COALESCE(ss.status, 'Paid') as payment_status,
+                   COALESCE(ss.paid_date, '2083-08-01') as paid_date,
+                   COALESCE(ss.transaction_ref, 'NABIL/SAL/001') as transaction_ref
+            FROM staff_members sm
+            LEFT JOIN staff_salaries ss ON ss.staff_id = sm.id AND ss.school_id = sm.school_id AND ss.salary_month = ?
+            WHERE sm.school_id = ? AND sm.status = 'Active'
+            ORDER BY sm.id ASC
+        ");
+        $stmtLegacy->execute([$salaryMonth, $schoolId]);
+        $staffList = $stmtLegacy->fetchAll();
+    }
 
     foreach ($staffList as $s) {
         $totalPayroll += (float)$s['net_payable'];

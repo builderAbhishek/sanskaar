@@ -33,9 +33,17 @@ $salStmt->execute([$schoolId]);
 $totalPayroll = (float)($salStmt->fetch()['total_payroll'] ?? 0);
 if ($totalPayroll == 0) {
     // If none yet disbursed in table, estimate from active staff salaries
-    $estStmt = $pdo->prepare("SELECT SUM(salary) as est FROM staff_members WHERE school_id = ?");
-    $estStmt->execute([$schoolId]);
-    $totalPayroll = (float)($estStmt->fetch()['est'] ?? 450000);
+    try {
+        $estStaff = $pdo->prepare("SELECT SUM(salary_amount) as est FROM staff WHERE school_id = ? AND status = 'Active'");
+        $estStaff->execute([$schoolId]);
+        $totalPayroll = (float)($estStaff->fetch()['est'] ?? 0);
+    } catch (Exception $e) {}
+
+    if ($totalPayroll == 0) {
+        $estStmt = $pdo->prepare("SELECT SUM(salary) as est FROM staff_members WHERE school_id = ?");
+        $estStmt->execute([$schoolId]);
+        $totalPayroll = (float)($estStmt->fetch()['est'] ?? 0);
+    }
 }
 
 $netSurplus = $grossIncome - ($totalExp + $totalPayroll);

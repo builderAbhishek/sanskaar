@@ -56,21 +56,29 @@ $classes = $pdo->prepare("SELECT id, name, wing FROM classes WHERE school_id = ?
 $classes->execute([$schoolId]);
 $classList = $classes->fetchAll();
 
-// Query teachers for dropdown
-$teachers = $pdo->prepare("SELECT id, name, designation FROM staff_members WHERE school_id = ? AND role IN ('Teacher', 'Principal') ORDER BY name ASC");
+// Query teachers for dropdown from V2 teachers table (with legacy fallback)
+$teachers = $pdo->prepare("SELECT id, name, designation FROM teachers WHERE school_id = ? AND status IN ('ACTIVE', 'Active') ORDER BY name ASC");
 $teachers->execute([$schoolId]);
 $teacherList = $teachers->fetchAll();
+if (empty($teacherList)) {
+    $teachers2 = $pdo->prepare("SELECT id, name, designation FROM staff_members WHERE school_id = ? AND role IN ('Teacher', 'Principal') ORDER BY name ASC");
+    $teachers2->execute([$schoolId]);
+    $teacherList = $teachers2->fetchAll();
+}
 
 // Filter
 $selectedClass = isset($_GET['class_id']) && $_GET['class_id'] !== '' ? (int)$_GET['class_id'] : null;
 $search = trim($_GET['search'] ?? '');
 
 $sql = "
-    SELECT s.*, c.name as class_name, c.wing as class_wing, sm.name as teacher_name, sm.designation as teacher_designation,
-           (SELECT COUNT(st.id) FROM students st WHERE st.school_id = s.school_id AND st.section_id = s.id AND st.status = 'Active') as enrolled_count
+    SELECT s.*, c.name as class_name, c.wing as class_wing, 
+           COALESCE(t.name, sm.name) as teacher_name, 
+           COALESCE(t.designation, sm.designation) as teacher_designation,
+           (SELECT COUNT(st.id) FROM students st WHERE st.school_id = s.school_id AND st.section_id = s.id AND st.status IN ('Active', 'ACTIVE')) as enrolled_count
     FROM sections s
     JOIN classes c ON s.class_id = c.id
-    LEFT JOIN staff_members sm ON s.class_teacher_id = sm.id
+    LEFT JOIN teachers t ON s.class_teacher_id = t.id AND t.school_id = s.school_id
+    LEFT JOIN staff_members sm ON s.class_teacher_id = sm.id AND sm.school_id = s.school_id
     WHERE s.school_id = ?
 ";
 $params = [$schoolId];

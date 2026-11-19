@@ -57,11 +57,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 $sections = [];
 try {
     $stmt = $pdo->prepare("
-        SELECT sec.*, c.name as class_name, c.wing, sm.name as teacher_name,
-               (SELECT COUNT(st.id) FROM students st WHERE st.section_id = sec.id AND st.school_id = sec.school_id AND st.status = 'Active') as enrolled_count
+        SELECT sec.*, c.name as class_name, c.wing, 
+               COALESCE(t.name, sm.name) as teacher_name,
+               (SELECT COUNT(st.id) FROM students st WHERE st.section_id = sec.id AND st.school_id = sec.school_id AND st.status IN ('Active', 'ACTIVE')) as enrolled_count
         FROM sections sec
         JOIN classes c ON c.id = sec.class_id
-        LEFT JOIN staff_members sm ON sm.id = sec.class_teacher_id
+        LEFT JOIN teachers t ON t.id = sec.class_teacher_id AND t.school_id = sec.school_id
+        LEFT JOIN staff_members sm ON sm.id = sec.class_teacher_id AND sm.school_id = sec.school_id
         WHERE sec.school_id = ?
         ORDER BY c.numeric_order ASC, sec.name ASC
     ");
@@ -69,17 +71,22 @@ try {
     $sections = $stmt->fetchAll();
 } catch (\Exception $e) {}
 
-// Fetch classes and teachers for modal
+// Fetch classes and teachers for modal from V2 tables
 $classes = [];
 $teachers = [];
 try {
-    $classes = $pdo->prepare("SELECT id, name FROM classes WHERE school_id = ? AND status = 'Active' ORDER BY numeric_order ASC");
+    $classes = $pdo->prepare("SELECT id, name FROM classes WHERE school_id = ? AND status IN ('Active', 'ACTIVE') ORDER BY numeric_order ASC");
     $classes->execute([$schoolId]);
     $classes = $classes->fetchAll();
 
-    $teachers = $pdo->prepare("SELECT id, name FROM staff_members WHERE school_id = ? AND role IN ('Teacher', 'Principal') AND status = 'Active' ORDER BY name ASC");
-    $teachers->execute([$schoolId]);
-    $teachers = $teachers->fetchAll();
+    $tStmt = $pdo->prepare("SELECT id, name FROM teachers WHERE school_id = ? AND status IN ('Active', 'ACTIVE') ORDER BY name ASC");
+    $tStmt->execute([$schoolId]);
+    $teachers = $tStmt->fetchAll();
+    if (empty($teachers)) {
+        $teachers2 = $pdo->prepare("SELECT id, name FROM staff_members WHERE school_id = ? AND role IN ('Teacher', 'Principal') AND status = 'Active' ORDER BY name ASC");
+        $teachers2->execute([$schoolId]);
+        $teachers = $teachers2->fetchAll();
+    }
 } catch (\Exception $e) {}
 
 require_once 'includes/header.php';

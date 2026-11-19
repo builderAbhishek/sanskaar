@@ -24,12 +24,26 @@ try {
         if ($cnt > 0) $totalStudents = $cnt;
     }
 
-    // 2. Total Faculty & Staff
-    $st = $pdo->prepare("SELECT COUNT(id) as c FROM staff_members WHERE school_id = ? AND status = 'Active'");
-    $st->execute([$schoolId]);
+    // 2. Total Faculty & Staff from V2 role tables
+    $st = $pdo->prepare("SELECT 
+        (SELECT COUNT(*) FROM teachers WHERE school_id = ? AND status IN ('ACTIVE', 'Active')) +
+        (SELECT COUNT(*) FROM staff WHERE school_id = ? AND status IN ('ACTIVE', 'Active')) +
+        (SELECT COUNT(*) FROM accountants WHERE school_id = ? AND status IN ('ACTIVE', 'Active')) +
+        (SELECT COUNT(*) FROM principals WHERE school_id = ? AND status IN ('ACTIVE', 'Active')) as c");
+    $st->execute([$schoolId, $schoolId, $schoolId, $schoolId]);
     if ($row = $st->fetch()) {
         $cnt = (int)$row['c'];
-        if ($cnt > 0) $totalFaculty = $cnt;
+        if ($cnt > 0) {
+            $totalFaculty = $cnt;
+        } else {
+            // Legacy fallback
+            $stLegacy = $pdo->prepare("SELECT COUNT(id) as c FROM staff_members WHERE school_id = ? AND status = 'Active'");
+            $stLegacy->execute([$schoolId]);
+            if ($rowL = $stLegacy->fetch()) {
+                $cntL = (int)$rowL['c'];
+                if ($cntL > 0) $totalFaculty = $cntL;
+            }
+        }
     }
 
     // 3. Fee Collection
@@ -50,6 +64,11 @@ try {
     $st->execute([$schoolId]);
     $recentNotices = $st->fetchAll();
 
+    // 6. Fetch Active School Record
+    $schoolStmt = $pdo->prepare("SELECT id, name, school_code, city, province FROM schools WHERE id = ? LIMIT 1");
+    $schoolStmt->execute([$schoolId]);
+    $school = $schoolStmt->fetch(\PDO::FETCH_ASSOC);
+
 } catch (\PDOException $e) {
     // Graceful fallback
 }
@@ -66,16 +85,18 @@ require_once 'includes/sidebar.php';
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
           <div class="flex items-center gap-2">
-            <h1 class="text-2xl font-black text-slate-900 tracking-tight">Kathmandu Valley Secondary School</h1>
+            <h1 class="text-2xl font-black text-slate-900 tracking-tight"><?php echo htmlspecialchars($school['name'] ?? ($_SESSION['school_name'] ?? 'Bhartiya Institute of Technology')); ?></h1>
             <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-50 text-[#E8752F] border border-orange-200">
-              NEB: 27014
+              Code: <?php echo htmlspecialchars($school['school_code'] ?? ($_SESSION['school_code'] ?? 'NP-001')); ?>
             </span>
           </div>
           <p class="text-xs text-slate-500 mt-1">
             <span>Today: </span>
             <strong class="text-slate-700">Sombar, 15 Mangsir 2083</strong>
             <span class="text-slate-400"> (Nov 30, 2026)</span>
-            <span> • Maharajgunj, Kathmandu</span>
+            <?php if (!empty($school['city']) || !empty($school['province'])): ?>
+            <span> • <?php echo htmlspecialchars(trim(($school['city'] ?? '') . ', ' . ($school['province'] ?? ''), ', ')); ?></span>
+            <?php endif; ?>
           </p>
         </div>
 

@@ -9,6 +9,33 @@ $breadcrumb = 'Finance & Fees';
 
 $currentMonth = 'Mangsir 2083';
 
+// Unified Employee Query for V2 role tables (available for both GET and POST)
+$empUnionSql = "
+    SELECT id, employee_code as staff_code, name, email, phone, designation, department, 
+           COALESCE((SELECT ss.basic_salary FROM staff_salaries ss WHERE ss.school_id = teachers.school_id AND ss.staff_id = teachers.id ORDER BY ss.id DESC LIMIT 1), 65000.00) as salary, 
+           'Teacher' as role 
+    FROM teachers 
+    WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+    UNION ALL
+    SELECT id, employee_code as staff_code, name, email, phone, designation, department, 
+           COALESCE(salary_amount, 35000.00) as salary, 
+           staff_type as role 
+    FROM staff 
+    WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+    UNION ALL
+    SELECT id, employee_code as staff_code, name, email, phone, designation, 'Accounts' as department, 
+           COALESCE((SELECT ss.basic_salary FROM staff_salaries ss WHERE ss.school_id = accountants.school_id AND ss.staff_id = accountants.id ORDER BY ss.id DESC LIMIT 1), 65000.00) as salary, 
+           'Accountant' as role 
+    FROM accountants 
+    WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+    UNION ALL
+    SELECT id, employee_code as staff_code, name, email, phone, designation, 'Administration' as department, 
+           COALESCE((SELECT ss.basic_salary FROM staff_salaries ss WHERE ss.school_id = principals.school_id AND ss.staff_id = principals.id ORDER BY ss.id DESC LIMIT 1), 100000.00) as salary, 
+           'Principal' as role 
+    FROM principals 
+    WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+";
+
 // POST: Disburse Monthly Payroll
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'disburse_payroll') {
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
@@ -16,9 +43,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         school_redirect('salary.php');
     }
 
-    $staffQuery = $pdo->prepare("SELECT id, salary FROM staff_members WHERE school_id = ? AND status = 'Active'");
-    $staffQuery->execute([$schoolId]);
+    $staffQuery = $pdo->prepare($empUnionSql);
+    $staffQuery->execute([$schoolId, $schoolId, $schoolId, $schoolId]);
     $allStaff = $staffQuery->fetchAll();
+
+    if (empty($allStaff)) {
+        $staffQueryLegacy = $pdo->prepare("SELECT id, salary FROM staff_members WHERE school_id = ? AND status = 'Active'");
+        $staffQueryLegacy->execute([$schoolId]);
+        $allStaff = $staffQueryLegacy->fetchAll();
+    }
 
     $insertSal = $pdo->prepare("
         INSERT INTO staff_salaries (school_id, staff_id, salary_month, basic_salary, allowance, deduction, net_salary, status, paid_date, payment_method, transaction_ref)
@@ -42,18 +75,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     school_redirect('salary.php');
 }
 
-// Fetch staff salary register
+// Fetch staff salary register from V2 role tables (with legacy fallback)
 $sql = "
     SELECT sm.*, 
            ss.salary_month, ss.basic_salary as rec_basic, ss.allowance, ss.deduction, ss.net_salary, ss.status as sal_status, ss.paid_date, ss.transaction_ref
-    FROM staff_members sm
+    FROM ($empUnionSql) sm
     LEFT JOIN staff_salaries ss ON sm.id = ss.staff_id AND ss.salary_month = ?
-    WHERE sm.school_id = ?
     ORDER BY sm.role ASC, sm.name ASC
 ";
 $stmt = $pdo->prepare($sql);
-$stmt->execute([$currentMonth, $schoolId]);
+$stmt->execute([$schoolId, $schoolId, $schoolId, $schoolId, $currentMonth]);
 $staffList = $stmt->fetchAll();
+
+if (empty($staffList)) {
+    $sqlLegacy = "
+        SELECT sm.*, 
+               ss.salary_month, ss.basic_salary as rec_basic, ss.allowance, ss.deduction, ss.net_salary, ss.status as sal_status, ss.paid_date, ss.transaction_ref
+        FROM staff_members sm
+        LEFT JOIN staff_salaries ss ON sm.id = ss.staff_id AND ss.salary_month = ?
+        WHERE sm.school_id = ?
+        ORDER BY sm.role ASC, sm.name ASC
+    ";
+    $stmtLegacy = $pdo->prepare($sqlLegacy);
+    $stmtLegacy->execute([$currentMonth, $schoolId]);
+    $staffList = $stmtLegacy->fetchAll();
+}
 
 $totalPayroll = 0;
 $totalEPF = 0;

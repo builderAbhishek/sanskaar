@@ -216,7 +216,7 @@ function get_school_id(): int {
 }
 
 function get_teacher_id(): int {
-    return (int)($_SESSION['staff_id'] ?? 0);
+    return (int)($_SESSION['teacher_id'] ?? ($_SESSION['staff_id'] ?? 0));
 }
 
 // RBAC: Check if teacher has access to specified class

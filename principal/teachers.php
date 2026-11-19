@@ -29,20 +29,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (!empty($name) && !empty($email)) {
             try {
-                $idStmt = $pdo->prepare("SELECT MAX(id) as max_id FROM staff_members");
+                $idStmt = $pdo->prepare("SELECT MAX(id) as max_id FROM teachers");
                 $idStmt->execute();
                 $newId = (int)($idStmt->fetch()['max_id'] ?? 0) + 1;
                 $staffCode = 'TCH-' . str_pad((string)$newId, 3, '0', STR_PAD_LEFT);
                 $tempPassword = 'Tch!' . bin2hex(random_bytes(3)) . '@' . rand(100, 999);
                 $hash = password_hash($tempPassword, PASSWORD_DEFAULT);
 
-                $stmt = $pdo->prepare("
-                    INSERT INTO staff_members (school_id, staff_code, name, email, password_hash, role, designation, department, qualification, experience, salary, phone, must_change_password, status)
-                    VALUES (?, ?, ?, ?, ?, 'Teacher', ?, ?, ?, ?, ?, ?, 1, 'Active')
-                ");
-                $stmt->execute([$schoolId, $staffCode, $name, $email, $hash, $designation, $department, $qualification, $experience, $salary, $phone]);
+                $expYears = (float)filter_var($experience, FILTER_SANITIZE_NUMBER_FLOAT, FILTER_FLAG_ALLOW_FRACTION);
+                if ($expYears <= 0) $expYears = 5.0;
 
-                principal_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Enrolled new faculty member $name ($staffCode)", 'People');
+                // Insert into V2 teachers table
+                $stmt = $pdo->prepare("
+                    INSERT INTO teachers (school_id, employee_code, name, login_id, email, password_hash, designation, department, qualification, experience_years, basic_salary, phone, must_change_password, status, joining_date, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'ACTIVE', CURDATE(), NOW())
+                ");
+                $stmt->execute([$schoolId, $staffCode, $name, $email, $email, $hash, $designation, $department, $qualification, $expYears, $salary, $phone]);
+
+                try {
+                    $stmtLegacy = $pdo->prepare("
+                        INSERT INTO staff_members (school_id, staff_code, name, email, password_hash, role, designation, department, qualification, experience, salary, phone, must_change_password, status)
+                        VALUES (?, ?, ?, ?, ?, 'Teacher', ?, ?, ?, ?, ?, ?, 1, 'Active')
+                    ");
+                    $stmtLegacy->execute([$schoolId, $staffCode, $name, $email, $hash, $designation, $department, $qualification, $experience, $salary, $phone]);
+                } catch (\Throwable $t) {}
+
+                principal_log($pdo, $schoolId, (int)($_SESSION['principal_id'] ?? ($_SESSION['staff_id'] ?? 1)), "Enrolled new faculty member $name ($staffCode)", 'People');
                 $_SESSION['new_teacher_credentials'] = [
                     'name' => $name,
                     'staff_code' => $staffCode,
@@ -59,9 +71,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     } elseif ($action === 'reset_teacher_password') {
         $teacherId = (int)($_POST['teacher_id'] ?? 0);
-        $stmt = $pdo->prepare("SELECT id, school_id, staff_code, name, email, role, designation FROM staff_members WHERE id = ? AND school_id = ?");
+        $stmt = $pdo->prepare("SELECT id, school_id, employee_code as staff_code, name, email, designation FROM teachers WHERE id = ? AND school_id = ?");
         $stmt->execute([$teacherId, $schoolId]);
         $targetTeacher = $stmt->fetch();
+
+        if (!$targetTeacher) {
+            $stmtLegacy = $pdo->prepare("SELECT id, school_id, staff_code, name, email, role, designation FROM staff_members WHERE id = ? AND school_id = ?");
+            $stmtLegacy->execute([$teacherId, $schoolId]);
+            $targetTeacher = $stmtLegacy->fetch();
+        }
 
         if (!$targetTeacher) {
             principal_flash('error', 'Faculty member not found or does not belong to your institution.');
@@ -93,10 +111,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $hash = password_hash($passwordToSet, PASSWORD_DEFAULT);
-        $upStmt = $pdo->prepare("UPDATE staff_members SET password_hash = ?, must_change_password = 1 WHERE id = ? AND school_id = ?");
+        $upStmt = $pdo->prepare("UPDATE teachers SET password_hash = ?, must_change_password = 1, password_changed_at = NOW(), updated_at = NOW() WHERE id = ? AND school_id = ?");
         $upStmt->execute([$hash, $teacherId, $schoolId]);
 
-        principal_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Principal reset credentials for Teacher {$targetTeacher['name']} ({$targetTeacher['staff_code']})", 'Security');
+        try {
+            $upStmt2 = $pdo->prepare("UPDATE staff_members SET password_hash = ?, must_change_password = 1 WHERE id = ? AND school_id = ?");
+            $upStmt2->execute([$hash, $teacherId, $schoolId]);
+        } catch (\Throwable $t) {}
+
+        principal_log($pdo, $schoolId, (int)($_SESSION['principal_id'] ?? ($_SESSION['staff_id'] ?? 1)), "Principal reset credentials for Teacher {$targetTeacher['name']} ({$targetTeacher['staff_code']})", 'Security');
 
         $_SESSION['reset_password_credential'] = [
             'target_role' => 'Teacher',
@@ -111,9 +134,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'delete') {
         $id = (int)($_POST['id'] ?? 0);
         if ($id > 0) {
-            $stmt = $pdo->prepare("UPDATE staff_members SET status = 'Inactive' WHERE id = ? AND school_id = ?");
+            $stmt = $pdo->prepare("UPDATE teachers SET status = 'INACTIVE' WHERE id = ? AND school_id = ?");
             $stmt->execute([$id, $schoolId]);
-            principal_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Deactivated faculty ID #$id", 'People');
+            try {
+                $stmt2 = $pdo->prepare("UPDATE staff_members SET status = 'Inactive' WHERE id = ? AND school_id = ?");
+                $stmt2->execute([$id, $schoolId]);
+            } catch (\Throwable $t) {}
+            principal_log($pdo, $schoolId, (int)($_SESSION['principal_id'] ?? ($_SESSION['staff_id'] ?? 1)), "Deactivated faculty ID #$id", 'People');
             principal_flash('success', "Faculty member marked inactive.");
         }
         principal_redirect('teachers.php');
@@ -124,11 +151,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $search = trim($_GET['search'] ?? '');
 $deptFilter = trim($_GET['dept'] ?? 'ALL');
 
-$where = ["school_id = ?", "status = 'Active'", "role IN ('Teacher', 'Principal')"];
+$where = ["school_id = ?", "status IN ('ACTIVE', 'Active')"];
 $params = [$schoolId];
 
 if ($search !== '') {
-    $where[] = "(name LIKE ? OR designation LIKE ? OR staff_code LIKE ? OR email LIKE ?)";
+    $where[] = "(name LIKE ? OR designation LIKE ? OR employee_code LIKE ? OR email LIKE ?)";
     $term = "%$search%";
     $params[] = $term; $params[] = $term; $params[] = $term; $params[] = $term;
 }
@@ -140,12 +167,25 @@ if ($deptFilter !== 'ALL' && $deptFilter !== '') {
 
 $whereSql = implode(' AND ', $where);
 
-// Fetch Faculty List
+// Fetch Faculty List from V2 teachers table
 $teachers = [];
 try {
-    $stmt = $pdo->prepare("SELECT * FROM staff_members WHERE $whereSql ORDER BY role ASC, name ASC");
+    $stmt = $pdo->prepare("
+        SELECT id, school_id, employee_code, employee_code as staff_code, name, email, phone, 
+               designation, department, qualification, experience_years as experience, 
+               basic_salary as salary, status, photo_path as photo, 'Teacher' as role, created_at 
+        FROM teachers 
+        WHERE $whereSql 
+        ORDER BY name ASC
+    ");
     $stmt->execute($params);
     $teachers = $stmt->fetchAll();
+    if (empty($teachers) && empty($search) && $deptFilter === 'ALL') {
+        // Fallback to legacy staff_members
+        $stmtLegacy = $pdo->prepare("SELECT * FROM staff_members WHERE school_id = ? AND role IN ('Teacher', 'Principal') AND status = 'Active' ORDER BY name ASC");
+        $stmtLegacy->execute([$schoolId]);
+        $teachers = $stmtLegacy->fetchAll();
+    }
 } catch (\Exception $e) {}
 
 $totalFacultyCount = count($teachers);
@@ -153,9 +193,14 @@ $totalFacultyCount = count($teachers);
 // Distinct Departments
 $deptList = [];
 try {
-    $dStmt = $pdo->prepare("SELECT DISTINCT department FROM staff_members WHERE school_id = ? AND role IN ('Teacher', 'Principal')");
+    $dStmt = $pdo->prepare("SELECT DISTINCT department FROM teachers WHERE school_id = ? AND department IS NOT NULL AND department != ''");
     $dStmt->execute([$schoolId]);
     $deptList = $dStmt->fetchAll();
+    if (empty($deptList)) {
+        $dStmt2 = $pdo->prepare("SELECT DISTINCT department FROM staff_members WHERE school_id = ? AND role IN ('Teacher', 'Principal')");
+        $dStmt2->execute([$schoolId]);
+        $deptList = $dStmt2->fetchAll();
+    }
 } catch (\Exception $e) {}
 
 require_once 'includes/header.php';

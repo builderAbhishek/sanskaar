@@ -28,9 +28,22 @@ $feeStmt->execute([$schoolId]);
 $feeRow = $feeStmt->fetch();
 $totalFeeCollected = (float)($feeRow['total_collected'] ?? 0);
 
-$staffStmt = $pdo->prepare("SELECT COUNT(id) as count FROM staff_members WHERE school_id = ? AND status = 'Active'");
-$staffStmt->execute([$schoolId]);
-$totalStaff = (int)($staffStmt->fetch()['count'] ?? 9);
+$totalStaff = 0;
+try {
+    $tCnt = (int)$pdo->query("SELECT COUNT(id) FROM teachers WHERE school_id = " . (int)$schoolId . " AND status = 'Active'")->fetchColumn();
+    $sCnt = (int)$pdo->query("SELECT COUNT(id) FROM staff WHERE school_id = " . (int)$schoolId . " AND status = 'Active'")->fetchColumn();
+    $pCnt = (int)$pdo->query("SELECT COUNT(id) FROM principals WHERE school_id = " . (int)$schoolId . " AND status = 'Active'")->fetchColumn();
+    $aCnt = (int)$pdo->query("SELECT COUNT(id) FROM accountants WHERE school_id = " . (int)$schoolId . " AND status = 'Active'")->fetchColumn();
+    $totalStaff = $tCnt + $sCnt + $pCnt + $aCnt;
+} catch (Exception $e) {}
+
+if ($totalStaff === 0) {
+    try {
+        $staffStmt = $pdo->prepare("SELECT COUNT(id) as count FROM staff_members WHERE school_id = ? AND status = 'Active'");
+        $staffStmt->execute([$schoolId]);
+        $totalStaff = (int)($staffStmt->fetch()['count'] ?? 0);
+    } catch (Exception $e) {}
+}
 
 require_once 'includes/header.php';
 require_once 'includes/sidebar.php';

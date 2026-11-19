@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (!empty($name) && !empty($email)) {
             try {
-                $idStmt = $pdo->prepare("SELECT MAX(id) as max_id FROM staff_members");
+                $idStmt = $pdo->prepare("SELECT MAX(id) as max_id FROM teachers");
                 $idStmt->execute();
                 $newId = (int)($idStmt->fetch()['max_id'] ?? 0) + 1;
                 $staffCode = 'TCH-' . str_pad((string)$newId, 3, '0', STR_PAD_LEFT);
@@ -40,13 +40,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $tempPassword = 'Tch!' . bin2hex(random_bytes(3)) . '@' . rand(100, 999);
                 $hash = password_hash($tempPassword, PASSWORD_DEFAULT);
 
-                $stmt = $pdo->prepare("
-                    INSERT INTO staff_members (school_id, staff_code, name, email, password_hash, role, designation, department, qualification, experience, salary, phone, must_change_password, status)
-                    VALUES (?, ?, ?, ?, ?, 'Teacher', ?, ?, ?, ?, ?, ?, 1, 'Active')
-                ");
-                $stmt->execute([$schoolId, $staffCode, $name, $email, $hash, $designation, $department, $qualification, $experience, $salary, $phone]);
+                $expYears = (float)filter_var($experience, FILTER_SANITIZE_NUMBER_FLOAT, FILTER_FLAG_ALLOW_FRACTION);
+                if ($expYears <= 0) $expYears = 5.0;
 
-                school_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Enrolled new faculty member $name ($staffCode)", 'People');
+                // Insert into V2 teachers table
+                $stmt = $pdo->prepare("
+                    INSERT INTO teachers (school_id, employee_code, name, login_id, email, password_hash, designation, department, qualification, experience_years, phone, must_change_password, status, joining_date, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'ACTIVE', CURDATE(), NOW())
+                ");
+                $stmt->execute([$schoolId, $staffCode, $name, $email, $email, $hash, $designation, $department, $qualification, $expYears, $phone]);
+
+                try {
+                    $stmtLegacy = $pdo->prepare("
+                        INSERT INTO staff_members (school_id, staff_code, name, email, password_hash, role, designation, department, qualification, experience, salary, phone, must_change_password, status)
+                        VALUES (?, ?, ?, ?, ?, 'Teacher', ?, ?, ?, ?, ?, ?, 1, 'Active')
+                    ");
+                    $stmtLegacy->execute([$schoolId, $staffCode, $name, $email, $hash, $designation, $department, $qualification, $experience, $salary, $phone]);
+                } catch (\Throwable $t) {}
+
+                school_log($pdo, $schoolId, (int)($_SESSION['manager_id'] ?? ($_SESSION['staff_id'] ?? 1)), "Enrolled new faculty member $name ($staffCode)", 'People');
 
                 // Save one-time credential handover in session
                 $_SESSION['new_teacher_credentials'] = [
@@ -73,9 +85,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'delete') {
         $id = (int)($_POST['id'] ?? 0);
         if ($id > 0) {
-            $stmt = $pdo->prepare("UPDATE staff_members SET status = 'Inactive' WHERE id = ? AND school_id = ?");
+            $stmt = $pdo->prepare("UPDATE teachers SET status = 'INACTIVE' WHERE id = ? AND school_id = ?");
             $stmt->execute([$id, $schoolId]);
-            school_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Deactivated faculty ID #$id", 'People');
+            try {
+                $stmt2 = $pdo->prepare("UPDATE staff_members SET status = 'Inactive' WHERE id = ? AND school_id = ?");
+                $stmt2->execute([$id, $schoolId]);
+            } catch (\Throwable $t) {}
+            school_log($pdo, $schoolId, (int)($_SESSION['manager_id'] ?? ($_SESSION['staff_id'] ?? 1)), "Deactivated faculty ID #$id", 'People');
             school_flash('success', "Faculty member marked inactive.");
         }
         school_redirect('teachers.php');
@@ -86,7 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $search = trim($_GET['search'] ?? '');
 $deptFilter = trim($_GET['department'] ?? 'ALL');
 
-$where = ["school_id = ?", "role = 'Teacher'", "status = 'Active'"];
+$where = ["school_id = ?", "status IN ('ACTIVE', 'Active')"];
 $params = [$schoolId];
 
 if ($search !== '') {
@@ -102,14 +118,34 @@ if ($deptFilter !== 'ALL' && $deptFilter !== '') {
 
 $whereSql = implode(' AND ', $where);
 
-$stmt = $pdo->prepare("SELECT * FROM staff_members WHERE $whereSql ORDER BY id ASC");
+$stmt = $pdo->prepare("
+    SELECT id, school_id, employee_code, employee_code as staff_code, name, email, phone, 
+           designation, department, qualification, experience_years as experience, 
+           (SELECT ss.basic_salary FROM staff_salaries ss WHERE ss.school_id = teachers.school_id AND ss.staff_id = teachers.id ORDER BY ss.id DESC LIMIT 1) as salary,
+           status, photo_path as photo, created_at 
+    FROM teachers 
+    WHERE $whereSql 
+    ORDER BY id ASC
+");
 $stmt->execute($params);
 $teachers = $stmt->fetchAll();
 
+if (empty($teachers) && $deptFilter === 'ALL' && $search === '') {
+    // Legacy fallback check
+    $stmtLegacy = $pdo->prepare("SELECT * FROM staff_members WHERE school_id = ? AND role = 'Teacher' AND status = 'Active' ORDER BY id ASC");
+    $stmtLegacy->execute([$schoolId]);
+    $teachers = $stmtLegacy->fetchAll();
+}
+
 // Distinct departments
-$deptsStmt = $pdo->prepare("SELECT DISTINCT department FROM staff_members WHERE school_id = ? AND role = 'Teacher'");
+$deptsStmt = $pdo->prepare("SELECT DISTINCT department FROM teachers WHERE school_id = ? AND department IS NOT NULL AND department != ''");
 $deptsStmt->execute([$schoolId]);
 $departments = $deptsStmt->fetchAll();
+if (empty($departments)) {
+    $deptsStmt2 = $pdo->prepare("SELECT DISTINCT department FROM staff_members WHERE school_id = ? AND role = 'Teacher'");
+    $deptsStmt2->execute([$schoolId]);
+    $departments = $deptsStmt2->fetchAll();
+}
 
 require_once 'includes/header.php';
 require_once 'includes/sidebar.php';
@@ -220,10 +256,12 @@ require_once 'includes/sidebar.php';
                   <span class="text-slate-400">Attendance:</span>
                   <span class="font-bold text-emerald-600"><?php echo htmlspecialchars($tch['attendance_rate']); ?></span>
                 </div>
+                <?php if (!empty($tch['salary']) && (float)$tch['salary'] > 0): ?>
                 <div class="flex justify-between">
                   <span class="text-slate-400">Monthly Salary:</span>
-                  <span class="font-bold text-slate-800">रू <?php echo number_format($tch['salary']); ?></span>
+                  <span class="font-bold text-slate-800">रू <?php echo number_format((float)$tch['salary']); ?></span>
                 </div>
+                <?php endif; ?>
               </div>
 
               <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">

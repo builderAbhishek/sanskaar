@@ -56,50 +56,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error = "Please provide school code, student ID / admission number, and password.";
             } else {
                 try {
-                    $stmt = $pdo->prepare("
-                        SELECT s.id, s.school_id, s.student_code, s.admission_no, s.name, s.email, 
-                               s.class_id, s.section_id, s.class_name, s.section_name, s.photo, 
-                               s.password_hash, s.must_change_password, s.status, 
-                               sch.school_code, sch.name as school_name, sch.status as school_status
-                        FROM students s
-                        JOIN schools sch ON sch.id = s.school_id
-                        WHERE (LOWER(s.admission_no) = LOWER(?) OR LOWER(s.student_code) = LOWER(?) OR LOWER(s.email) = LOWER(?))
-                          AND UPPER(sch.school_code) = UPPER(?)
-                        LIMIT 1
-                    ");
-                    $stmt->execute([$identifier, $identifier, $identifier, $schoolCode]);
-                    $user = $stmt->fetch();
+                    $user = sanskaar_v2_authenticate($pdo, 'Student', $identifier, $password, $schoolCode, $isDev);
 
-                    $isValid = false;
-                    $allowedStatuses = ['Active', 'Enrolled'];
-                    if ($user && in_array($user['status'] ?? 'Active', $allowedStatuses, true) && ($user['school_status'] ?? 'Active') === 'Active') {
-                        if (!empty($user['password_hash']) && password_verify($password, $user['password_hash'])) {
-                            $isValid = true;
-                        } elseif ($isDev && $password === 'SanskaarKVSS2083') {
-                            $isValid = true;
-                        }
-                    }
-
-                    if ($isValid) {
+                    if ($user) {
                         sanskaar_throttle_reset('student');
-                        session_regenerate_id(true);
-
-                        $_SESSION['student_id'] = (int)$user['id'];
-                        $_SESSION['student_code'] = $user['student_code'];
-                        $_SESSION['student_name'] = $user['name'];
-                        $_SESSION['student_role'] = 'Student';
-                        $_SESSION['school_id'] = (int)$user['school_id'];
-                        $_SESSION['school_code'] = $user['school_code'];
-                        $_SESSION['student_class_id'] = (int)$user['class_id'];
-                        $_SESSION['student_class_name'] = $user['class_name'] ?? 'Class 10';
-                        $_SESSION['student_photo'] = $user['photo'] ?? '';
-                        $_SESSION['must_change_password'] = (int)($user['must_change_password'] ?? 0);
+                        sanskaar_v2_establish_session('Student', $user);
+                        sanskaar_v2_touch_login($pdo, 'Student', (int)$user['id']);
 
                         if (function_exists('student_log')) {
                             student_log($pdo, (int)$user['school_id'], (int)$user['id'], 'Student Login Successful', 'Authentication', 'SUCCESS');
                         }
 
-                        if ($_SESSION['must_change_password'] === 1) {
+                        if (!empty($_SESSION['must_change_password'])) {
                             header("Location: change-password.php");
                         } else {
                             header("Location: index.php");

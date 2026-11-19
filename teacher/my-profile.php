@@ -24,10 +24,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $phone = trim($_POST['phone'] ?? '');
         $qualification = trim($_POST['qualification'] ?? '');
         $experience = trim($_POST['experience'] ?? '');
+        $expYears = (float)filter_var($experience, FILTER_SANITIZE_NUMBER_FLOAT, FILTER_FLAG_ALLOW_FRACTION);
+        if ($expYears <= 0) $expYears = 5.0;
 
         try {
-            $stmt = $pdo->prepare("UPDATE staff_members SET phone = ?, qualification = ?, experience = ? WHERE id = ? AND school_id = ?");
-            $stmt->execute([$phone, $qualification, $experience, $teacherId, $schoolId]);
+            $stmt = $pdo->prepare("UPDATE teachers SET phone = ?, qualification = ?, experience_years = ?, updated_at = NOW() WHERE id = ? AND school_id = ?");
+            $stmt->execute([$phone, $qualification, $expYears, $teacherId, $schoolId]);
+
+            try {
+                $stmtLegacy = $pdo->prepare("UPDATE staff_members SET phone = ?, qualification = ?, experience = ? WHERE id = ? AND school_id = ?");
+                $stmtLegacy->execute([$phone, $qualification, $experience, $teacherId, $schoolId]);
+            } catch (\Throwable $t) {}
+
             teacher_log($pdo, $schoolId, $teacherId, 'Updated faculty profile credentials', 'Profile');
             teacher_flash('success', 'Profile information updated successfully.');
         } catch (\PDOException $e) {
@@ -47,14 +55,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($newPass !== $confirmPass) {
             teacher_flash('error', 'New password and confirmation do not match.');
         } else {
-            $stmt = $pdo->prepare("SELECT password_hash FROM staff_members WHERE id = ? AND school_id = ?");
+            // Verify current password from V2 teachers table
+            $stmt = $pdo->prepare("SELECT password_hash FROM teachers WHERE id = ? AND school_id = ?");
             $stmt->execute([$teacherId, $schoolId]);
             $currentHash = $stmt->fetchColumn();
 
-            if (password_verify($currentPass, $currentHash)) {
-                $newHash = password_hash($newPass, PASSWORD_BCRYPT);
-                $stmt = $pdo->prepare("UPDATE staff_members SET password_hash = ? WHERE id = ? AND school_id = ?");
-                $stmt->execute([$newHash, $teacherId, $schoolId]);
+            if (!$currentHash) {
+                $stmtLegacy = $pdo->prepare("SELECT password_hash FROM staff_members WHERE id = ? AND school_id = ?");
+                $stmtLegacy->execute([$teacherId, $schoolId]);
+                $currentHash = $stmtLegacy->fetchColumn();
+            }
+
+            if ($currentHash && password_verify($currentPass, $currentHash)) {
+                sanskaar_v2_change_password($pdo, 'Teacher', $teacherId, $schoolId, $newPass);
                 teacher_log($pdo, $schoolId, $teacherId, 'Updated security password', 'Profile');
                 teacher_flash('success', 'Security password successfully updated.');
             } else {
@@ -66,10 +79,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// Fetch Staff Member
-$stmt = $pdo->prepare("SELECT * FROM staff_members WHERE id = ? AND school_id = ? LIMIT 1");
+// Fetch Staff Member from V2 teachers table (with legacy fallback)
+$stmt = $pdo->prepare("
+    SELECT id, school_id, employee_code, employee_code as staff_code, name, email, phone, 
+           designation, department, qualification, experience_years as experience, 
+           basic_salary as salary, status, photo_path as photo, joining_date, created_at 
+    FROM teachers 
+    WHERE id = ? AND school_id = ? 
+    LIMIT 1
+");
 $stmt->execute([$teacherId, $schoolId]);
 $teacher = $stmt->fetch();
+if (!$teacher) {
+    $stmtLegacy = $pdo->prepare("SELECT * FROM staff_members WHERE id = ? AND school_id = ? LIMIT 1");
+    $stmtLegacy->execute([$teacherId, $schoolId]);
+    $teacher = $stmtLegacy->fetch();
+}
 
 // Fetch Assigned Classes & Subjects
 $stmt = $pdo->prepare("

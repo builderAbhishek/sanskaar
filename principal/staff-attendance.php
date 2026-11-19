@@ -49,22 +49,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     principal_redirect('staff-attendance.php');
 }
 
-// Query staff members with attendance
+// Query staff members with attendance from V2 staff table (with legacy fallback)
 $staffList = [];
 try {
     $stmt = $pdo->prepare("
-        SELECT sm.*, 
+        SELECT s.id, s.school_id, s.employee_code as staff_code, s.name, s.email, s.phone, s.designation, s.department, s.staff_type as role,
                COALESCE(sa.status, 'Present') as att_status,
                COALESCE(sa.check_in, '08:28 AM') as in_time,
                COALESCE(sa.check_out, '04:30 PM') as out_time,
                COALESCE(sa.remarks, 'Normal Shift') as att_remarks
-        FROM staff_members sm
-        LEFT JOIN staff_attendance sa ON sa.staff_id = sm.id AND sa.attendance_date = ? AND sa.school_id = sm.school_id
-        WHERE sm.school_id = ? AND sm.status = 'Active'
-        ORDER BY sm.role ASC, sm.name ASC
+        FROM staff s
+        LEFT JOIN staff_attendance sa ON sa.staff_id = s.id AND sa.attendance_date = ? AND sa.school_id = s.school_id
+        WHERE s.school_id = ? AND s.status IN ('ACTIVE', 'Active')
+        ORDER BY s.name ASC
     ");
     $stmt->execute([$today, $schoolId]);
     $staffList = $stmt->fetchAll();
+
+    if (empty($staffList)) {
+        $stmtLegacy = $pdo->prepare("
+            SELECT sm.*, 
+                   COALESCE(sa.status, 'Present') as att_status,
+                   COALESCE(sa.check_in, '08:28 AM') as in_time,
+                   COALESCE(sa.check_out, '04:30 PM') as out_time,
+                   COALESCE(sa.remarks, 'Normal Shift') as att_remarks
+            FROM staff_members sm
+            LEFT JOIN staff_attendance sa ON sa.staff_id = sm.id AND sa.attendance_date = ? AND sa.school_id = sm.school_id
+            WHERE sm.school_id = ? AND sm.status = 'Active'
+            ORDER BY sm.role ASC, sm.name ASC
+        ");
+        $stmtLegacy->execute([$today, $schoolId]);
+        $staffList = $stmtLegacy->fetchAll();
+    }
 } catch (\Exception $e) {}
 
 $totalStaff = count($staffList);

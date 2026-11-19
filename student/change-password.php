@@ -37,9 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error = 'The current password you entered is incorrect.';
                 student_log($pdo, $schoolId, $studentId, 'Failed password change - Invalid current password', 'Security', 'FAILED');
             } else {
-                $newHash = password_hash($newPassword, PASSWORD_DEFAULT);
-                $upStmt = $pdo->prepare("UPDATE students SET password_hash = ?, must_change_password = 0 WHERE id = ? AND school_id = ?");
-                $upStmt->execute([$newHash, $studentId, $schoolId]);
+                sanskaar_v2_change_password($pdo, 'Student', $studentId, $schoolId, $newPassword);
 
                 $_SESSION['must_change_password'] = 0;
                 student_log($pdo, $schoolId, $studentId, 'Student updated account password', 'Security', 'SUCCESS');

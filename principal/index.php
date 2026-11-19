@@ -26,12 +26,24 @@ try {
         if ($cnt > 0) $totalStudents = $cnt;
     }
 
-    // 2. Total Faculty & Staff
-    $st = $pdo->prepare("SELECT COUNT(id) as c FROM staff_members WHERE school_id = ? AND status = 'Active'");
-    $st->execute([$schoolId]);
+    // 2. Total Faculty & Staff from V2 role tables
+    $st = $pdo->prepare("SELECT 
+        (SELECT COUNT(*) FROM teachers WHERE school_id = ? AND status IN ('ACTIVE', 'Active')) +
+        (SELECT COUNT(*) FROM staff WHERE school_id = ? AND status IN ('ACTIVE', 'Active')) +
+        (SELECT COUNT(*) FROM accountants WHERE school_id = ? AND status IN ('ACTIVE', 'Active')) as c");
+    $st->execute([$schoolId, $schoolId, $schoolId]);
     if ($row = $st->fetch()) {
         $cnt = (int)$row['c'];
-        if ($cnt > 0) $totalFaculty = $cnt;
+        if ($cnt > 0) {
+            $totalFaculty = $cnt;
+        } else {
+            $stLegacy = $pdo->prepare("SELECT COUNT(id) as c FROM staff_members WHERE school_id = ? AND status = 'Active'");
+            $stLegacy->execute([$schoolId]);
+            if ($rowL = $stLegacy->fetch()) {
+                $cntL = (int)$rowL['c'];
+                if ($cntL > 0) $totalFaculty = $cntL;
+            }
+        }
     }
 
     // 3. Fee Collection

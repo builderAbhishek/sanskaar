@@ -4,7 +4,7 @@ require_once 'includes/db.php';
 principal_auth_check();
 
 $schoolId = get_school_id();
-$staffId = (int)$_SESSION['staff_id'];
+$principalId = (int)($_SESSION['principal_id'] ?? ($_SESSION['staff_id'] ?? 0));
 $isMustChange = !empty($_SESSION['must_change_password']);
 $activeNav = 'settings';
 $pageTitle = $isMustChange ? 'First-Time Password Setup' : 'Change Password';
@@ -28,21 +28,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($newPassword === $currentPassword) {
             $error = 'New password cannot be the same as your temporary or current password.';
         } else {
-            // Verify current password
-            $stmt = $pdo->prepare("SELECT password_hash FROM staff_members WHERE id = ? AND school_id = ? LIMIT 1");
-            $stmt->execute([$staffId, $schoolId]);
+            // Verify current password from V2 principals table
+            $stmt = $pdo->prepare("SELECT password_hash FROM principals WHERE id = ? AND school_id = ? LIMIT 1");
+            $stmt->execute([$principalId, $schoolId]);
             $user = $stmt->fetch();
+            if (!$user) {
+                // Legacy fallback check
+                $stmt = $pdo->prepare("SELECT password_hash FROM staff_members WHERE id = ? AND school_id = ? LIMIT 1");
+                $stmt->execute([$principalId, $schoolId]);
+                $user = $stmt->fetch();
+            }
 
             if (!$user || !password_verify($currentPassword, $user['password_hash'])) {
                 $error = 'The current password you entered is incorrect.';
-                principal_log($pdo, $schoolId, $staffId, 'Failed password change - Invalid current password', 'Security');
+                principal_log($pdo, $schoolId, $principalId, 'Failed password change - Invalid current password', 'Security');
             } else {
-                $newHash = password_hash($newPassword, PASSWORD_DEFAULT);
-                $upStmt = $pdo->prepare("UPDATE staff_members SET password_hash = ?, must_change_password = 0 WHERE id = ? AND school_id = ?");
-                $upStmt->execute([$newHash, $staffId, $schoolId]);
+                sanskaar_v2_change_password($pdo, 'Principal', $principalId, $schoolId, $newPassword);
 
                 $_SESSION['must_change_password'] = 0;
-                principal_log($pdo, $schoolId, $staffId, 'Principal updated account password', 'Security');
+                principal_log($pdo, $schoolId, $principalId, 'Principal updated account password', 'Security');
                 principal_flash('success', 'Your password has been changed successfully. You now have full access.');
                 header("Location: index.php");
                 exit;

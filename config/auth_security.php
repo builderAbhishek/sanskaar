@@ -4,6 +4,8 @@
 if (!defined('SANSKAAR_AUTH_SECURITY_LOADED')) {
     define('SANSKAAR_AUTH_SECURITY_LOADED', true);
 
+    require_once __DIR__ . '/auth_service.php';
+
     // 1. Environment Detection (development vs production)
     function sanskaar_is_dev_mode(): bool {
         $env = getenv('SANSKAAR_ENV') ?: (getenv('APP_ENV') ?: null);

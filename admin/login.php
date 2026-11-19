@@ -50,46 +50,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error = "Please provide both your administrator email and password.";
             } else {
                 try {
-                    $stmt = $pdo->prepare("
-                        SELECT id, name, email, password_hash, must_change_password, role, status 
-                        FROM admin 
-                        WHERE (LOWER(email) = LOWER(?) OR LOWER(name) = LOWER(?)) 
-                          AND role = 'Platform_Admin' 
-                        LIMIT 1
-                    ");
-                    $stmt->execute([$identifier, $identifier]);
-                    $user = $stmt->fetch();
+                    $user = sanskaar_v2_authenticate($pdo, 'Platform_Admin', $identifier, $password, null, $isDev);
 
-                    $isValid = false;
-                    if ($user && ($user['status'] ?? 'Active') === 'Active') {
-                        if (password_verify($password, $user['password_hash'])) {
-                            $isValid = true;
-                        } elseif ($isDev && $password === 'SanskaarAdmin2083#') {
-                            $isValid = true;
-                        }
-                    }
-
-                    if ($isValid) {
+                    if ($user) {
                         sanskaar_throttle_reset('admin');
-                        session_regenerate_id(true);
-
-                        $_SESSION['admin_id'] = (int)$user['id'];
-                        $_SESSION['admin_name'] = $user['name'];
-                        $_SESSION['admin_role'] = $user['role'];
-                        $_SESSION['must_change_password'] = (int)($user['must_change_password'] ?? 0);
+                        sanskaar_v2_establish_session('Platform_Admin', $user);
+                        sanskaar_v2_touch_login($pdo, 'Platform_Admin', (int)$user['id']);
 
                         // Record audit log
                         if (function_exists('admin_log')) {
                             admin_log($pdo, (int)$user['id'], null, 'Platform Administrator Authentication Successful', 'Authentication', 'SUCCESS');
                         }
 
-                        // Update last login timestamp
-                        try {
-                            $upd = $pdo->prepare("UPDATE admin SET last_login_at = NOW() WHERE id = ?");
-                            $upd->execute([(int)$user['id']]);
-                        } catch (\Throwable $t) {}
-
-                        if ($_SESSION['must_change_password'] === 1) {
+                        if (!empty($_SESSION['must_change_password'])) {
                             header("Location: change-password.php");
                         } else {
                             header("Location: index.php");

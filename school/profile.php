@@ -4,7 +4,7 @@ require_once 'includes/db.php';
 school_auth_check();
 
 $schoolId = get_school_id();
-$staffId = (int)($_SESSION['staff_id'] ?? 1);
+$managerId = (int)($_SESSION['manager_id'] ?? ($_SESSION['staff_id'] ?? 1));
 $activeNav = 'profile';
 $pageTitle = 'Manager Profile & Security';
 $breadcrumb = 'Administration';
@@ -23,11 +23,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
     if (!empty($name) && !empty($email)) {
         try {
-            $stmt = $pdo->prepare("UPDATE staff_members SET name = ?, email = ?, phone = ?, qualification = ? WHERE id = ? AND school_id = ?");
-            $stmt->execute([$name, $email, $phone, $qualification, $staffId, $schoolId]);
+            $stmt = $pdo->prepare("UPDATE managers SET name = ?, email = ?, phone = ?, updated_at = NOW() WHERE id = ? AND school_id = ?");
+            $stmt->execute([$name, $email, $phone, $managerId, $schoolId]);
+
+            try {
+                $stmt2 = $pdo->prepare("UPDATE staff_members SET name = ?, email = ?, phone = ?, qualification = ? WHERE id = ? AND school_id = ?");
+                $stmt2->execute([$name, $email, $phone, $qualification, $managerId, $schoolId]);
+            } catch (\Throwable $t) {}
 
             $_SESSION['staff_name'] = $name;
-            school_log($pdo, $schoolId, $staffId, "Updated profile information for {$name}", 'Administration');
+            school_log($pdo, $schoolId, $managerId, "Updated profile information for {$name}", 'Administration');
             school_flash('success', 'Profile information successfully updated.');
         } catch (\Exception $e) {
             if ($e instanceof \PDOException && ($e->getCode() == 23000 || (isset($e->errorInfo[1]) && $e->errorInfo[1] == 1062))) {
@@ -62,33 +67,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     } elseif ($newPass === $currentPass) {
         school_flash('error', 'New password cannot be the same as your current password.');
     } else {
-        // Verify current password
-        $stmt = $pdo->prepare("SELECT password_hash FROM staff_members WHERE id = ? AND school_id = ? LIMIT 1");
-        $stmt->execute([$staffId, $schoolId]);
+        // Verify current password from managers table
+        $stmt = $pdo->prepare("SELECT password_hash FROM managers WHERE id = ? AND school_id = ? LIMIT 1");
+        $stmt->execute([$managerId, $schoolId]);
         $userRow = $stmt->fetch();
+        if (!$userRow) {
+            $stmt = $pdo->prepare("SELECT password_hash FROM staff_members WHERE id = ? AND school_id = ? LIMIT 1");
+            $stmt->execute([$managerId, $schoolId]);
+            $userRow = $stmt->fetch();
+        }
 
         if (!$userRow || !password_verify($currentPass, $userRow['password_hash'])) {
             school_flash('error', 'The current password you entered is incorrect.');
-            school_log($pdo, $schoolId, $staffId, 'Failed password change - Invalid current password', 'Security');
+            school_log($pdo, $schoolId, $managerId, 'Failed password change - Invalid current password', 'Security');
         } else {
-            $hash = password_hash($newPass, PASSWORD_DEFAULT);
-            $upStmt = $pdo->prepare("UPDATE staff_members SET password_hash = ?, must_change_password = 0 WHERE id = ? AND school_id = ?");
-            $upStmt->execute([$hash, $staffId, $schoolId]);
+            sanskaar_v2_change_password($pdo, 'School_Manager', $managerId, $schoolId, $newPass);
 
             $_SESSION['must_change_password'] = 0;
-            school_log($pdo, $schoolId, $staffId, 'School Manager updated account password', 'Security');
+            school_log($pdo, $schoolId, $managerId, 'School Manager updated account password', 'Security');
             school_flash('success', 'Password successfully changed and secured.');
         }
     }
     school_redirect('profile.php');
 }
 
-// Fetch Profile
+// Fetch Profile from V2 managers table (with legacy fallback)
 $profile = null;
 try {
-    $stmt = $pdo->prepare("SELECT sm.*, s.name as school_name, s.school_code FROM staff_members sm JOIN schools s ON s.id = sm.school_id WHERE sm.id = ? AND sm.school_id = ? LIMIT 1");
-    $stmt->execute([$staffId, $schoolId]);
+    $stmt = $pdo->prepare("
+        SELECT m.*, m.employee_code as staff_code, 'School_Manager' as role, 'Administration' as department,
+               s.name as school_name, s.school_code
+        FROM managers m
+        JOIN schools s ON s.id = m.school_id
+        WHERE m.id = ? AND m.school_id = ?
+        LIMIT 1
+    ");
+    $stmt->execute([$managerId, $schoolId]);
     $profile = $stmt->fetch();
+    if (!$profile) {
+        $stmt2 = $pdo->prepare("SELECT sm.*, s.name as school_name, s.school_code FROM staff_members sm JOIN schools s ON s.id = sm.school_id WHERE sm.id = ? AND sm.school_id = ? LIMIT 1");
+        $stmt2->execute([$managerId, $schoolId]);
+        $profile = $stmt2->fetch();
+    }
 } catch (\Exception $e) {}
 
 require_once 'includes/header.php';
@@ -219,7 +239,5 @@ require_once 'includes/sidebar.php';
       </div>
 
     </div>
-  </main>
-</div>
 
 <?php require_once 'includes/footer.php'; ?>

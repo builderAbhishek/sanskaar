@@ -5,7 +5,7 @@ require_once 'includes/db.php';
 accountant_auth_check();
 
 $schoolId = get_school_id();
-$staffId = (int)($_SESSION['staff_id'] ?? 7);
+$accountantId = (int)($_SESSION['accountant_id'] ?? ($_SESSION['staff_id'] ?? 7));
 $activeNav = 'profile';
 $pageTitle = 'Accountant Profile';
 $breadcrumb = 'Administration';
@@ -24,11 +24,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
     if (!empty($name) && !empty($email)) {
         try {
-            $stmt = $pdo->prepare("UPDATE staff_members SET name = ?, email = ?, phone = ?, qualification = ? WHERE id = ? AND school_id = ?");
-            $stmt->execute([$name, $email, $phone, $qualification, $staffId, $schoolId]);
+            $stmt = $pdo->prepare("UPDATE accountants SET name = ?, email = ?, phone = ?, updated_at = NOW() WHERE id = ? AND school_id = ?");
+            $stmt->execute([$name, $email, $phone, $accountantId, $schoolId]);
+
+            try {
+                $stmtLegacy = $pdo->prepare("UPDATE staff_members SET name = ?, email = ?, phone = ?, qualification = ? WHERE id = ? AND school_id = ?");
+                $stmtLegacy->execute([$name, $email, $phone, $qualification, $accountantId, $schoolId]);
+            } catch (\Throwable $t) {}
 
             $_SESSION['staff_name'] = $name;
-            accountant_log($pdo, $schoolId, $staffId, "Updated profile information for {$name}", 'Administration', 'SUCCESS');
+            accountant_log($pdo, $schoolId, $accountantId, "Updated profile information for {$name}", 'Administration', 'SUCCESS');
             accountant_flash('success', 'Profile information successfully updated.');
         } catch (\Exception $e) {
             accountant_flash('error', 'Update Error: ' . $e->getMessage());
@@ -59,33 +64,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     } elseif ($newPass === $currentPass) {
         accountant_flash('error', 'New password cannot be the same as your current password.');
     } else {
-        // Verify current password
-        $stmt = $pdo->prepare("SELECT password_hash FROM staff_members WHERE id = ? AND school_id = ? LIMIT 1");
-        $stmt->execute([$staffId, $schoolId]);
+        // Verify current password from V2 accountants table
+        $stmt = $pdo->prepare("SELECT password_hash FROM accountants WHERE id = ? AND school_id = ? LIMIT 1");
+        $stmt->execute([$accountantId, $schoolId]);
         $userRow = $stmt->fetch();
+        if (!$userRow) {
+            $stmtLegacy = $pdo->prepare("SELECT password_hash FROM staff_members WHERE id = ? AND school_id = ? LIMIT 1");
+            $stmtLegacy->execute([$accountantId, $schoolId]);
+            $userRow = $stmtLegacy->fetch();
+        }
 
         if (!$userRow || !password_verify($currentPass, $userRow['password_hash'])) {
             accountant_flash('error', 'The current password you entered is incorrect.');
-            accountant_log($pdo, $schoolId, $staffId, 'Failed password change - Invalid current password', 'Security', 'FAILED');
+            accountant_log($pdo, $schoolId, $accountantId, 'Failed password change - Invalid current password', 'Security', 'FAILED');
         } else {
-            $hash = password_hash($newPass, PASSWORD_DEFAULT);
-            $stmt = $pdo->prepare("UPDATE staff_members SET password_hash = ?, must_change_password = 0 WHERE id = ? AND school_id = ?");
-            $stmt->execute([$hash, $staffId, $schoolId]);
+            sanskaar_v2_change_password($pdo, 'Accountant', $accountantId, $schoolId, $newPass);
 
             $_SESSION['must_change_password'] = 0;
-            accountant_log($pdo, $schoolId, $staffId, "Changed master account password", 'Security', 'SUCCESS');
+            accountant_log($pdo, $schoolId, $accountantId, "Changed master account password", 'Security', 'SUCCESS');
             accountant_flash('success', 'Password successfully changed and secured.');
         }
     }
     accountant_redirect('profile.php');
 }
 
-// Fetch Profile
+// Fetch Profile from V2 accountants table (with legacy fallback)
 $profile = null;
 try {
-    $stmt = $pdo->prepare("SELECT * FROM staff_members WHERE id = ? AND school_id = ? LIMIT 1");
-    $stmt->execute([$staffId, $schoolId]);
+    $stmt = $pdo->prepare("
+        SELECT a.*, a.employee_code as staff_code, 'Accountant' as role, 'Accounts & Finance' as department,
+               s.name as school_name, s.school_code
+        FROM accountants a
+        JOIN schools s ON s.id = a.school_id
+        WHERE a.id = ? AND a.school_id = ?
+        LIMIT 1
+    ");
+    $stmt->execute([$accountantId, $schoolId]);
     $profile = $stmt->fetch();
+    if (!$profile) {
+        $stmtLegacy = $pdo->prepare("SELECT * FROM staff_members WHERE id = ? AND school_id = ? LIMIT 1");
+        $stmtLegacy->execute([$accountantId, $schoolId]);
+        $profile = $stmtLegacy->fetch();
+    }
 } catch (\Exception $e) {}
 
 require_once 'includes/header.php';

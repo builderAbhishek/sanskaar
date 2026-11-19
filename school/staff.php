@@ -29,31 +29,60 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $prefix = ($role === 'Accountant') ? 'ACC-' : (($role === 'Principal') ? 'PRN-' : 'STF-');
     $code = $prefix . str_pad((string)$newId, 3, '0', STR_PAD_LEFT);
 
-    // Generate secure unique initial password (DEF-003)
-    $tempPassword = 'Stf!' . bin2hex(random_bytes(3)) . '@' . rand(100, 999);
-    $defaultPass = password_hash($tempPassword, PASSWORD_DEFAULT);
-
     if (!empty($name) && !empty($email)) {
         try {
-            $stmt = $pdo->prepare("
-                INSERT INTO staff_members (school_id, staff_code, name, email, password_hash, phone, role, designation, department, salary, must_change_password, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'Active')
-            ");
-            $stmt->execute([$schoolId, $code, $name, $email, $defaultPass, $phone, $role, $designation, $department, $salary]);
-            school_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Added support staff: $name ($designation)", 'People');
+            if ($role === 'Principal') {
+                $tempPassword = 'Prn!' . bin2hex(random_bytes(3)) . '@' . rand(100, 999);
+                $hash = password_hash($tempPassword, PASSWORD_DEFAULT);
+                $stmt = $pdo->prepare("
+                    INSERT INTO principals (school_id, employee_code, name, login_id, email, password_hash, phone, designation, must_change_password, status, joining_date, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'ACTIVE', CURDATE(), NOW())
+                ");
+                $stmt->execute([$schoolId, $code, $name, $email, $email, $hash, $phone, $designation]);
+                $_SESSION['new_staff_credentials'] = [
+                    'name' => $name, 'staff_code' => $code, 'email' => $email, 'role' => $role, 'initial_password' => $tempPassword
+                ];
+                school_flash('success', "Principal '$name' provisioned successfully into principals table with initial credentials.");
+            } elseif ($role === 'Accountant') {
+                $tempPassword = 'Acc!' . bin2hex(random_bytes(3)) . '@' . rand(100, 999);
+                $hash = password_hash($tempPassword, PASSWORD_DEFAULT);
+                $stmt = $pdo->prepare("
+                    INSERT INTO accountants (school_id, employee_code, name, login_id, email, password_hash, phone, designation, must_change_password, status, joining_date, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'ACTIVE', CURDATE(), NOW())
+                ");
+                $stmt->execute([$schoolId, $code, $name, $email, $email, $hash, $phone, $designation]);
+                $_SESSION['new_staff_credentials'] = [
+                    'name' => $name, 'staff_code' => $code, 'email' => $email, 'role' => $role, 'initial_password' => $tempPassword
+                ];
+                school_flash('success', "Accountant '$name' provisioned successfully into accountants table with initial credentials.");
+            } else {
+                // Non-teaching Staff & Clerk (V2: STRICTLY NO LOGIN FUNCTIONALITY, NO PASSWORD)
+                $staffType = ($role === 'Clerk') ? 'CLERK' : 'STAFF';
+                $stmt = $pdo->prepare("
+                    INSERT INTO staff (school_id, employee_code, staff_type, name, phone, email, designation, department, qualification, joining_date, salary_amount, status, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Secondary / Higher Secondary', CURDATE(), ?, 'ACTIVE', NOW())
+                ");
+                $stmt->execute([$schoolId, $code, $staffType, $name, $phone, $email, $designation, $department, $salary]);
+                $_SESSION['new_staff_credentials'] = [
+                    'name' => $name, 'staff_code' => $code, 'email' => $email, 'role' => $role, 'no_login' => true
+                ];
+                school_flash('success', "Operational support member '$name' enrolled in staff table (No portal login account as per V2 role rules).");
+            }
 
-            $_SESSION['new_staff_credentials'] = [
-                'name' => $name,
-                'staff_code' => $code,
-                'email' => $email,
-                'role' => $role,
-                'initial_password' => $tempPassword
-            ];
+            // Fallback mirror record in staff_members
+            try {
+                $fallbackPass = ($role === 'Principal' || $role === 'Accountant') ? $hash : password_hash('NoLoginStaff@2083', PASSWORD_DEFAULT);
+                $stmtLegacy = $pdo->prepare("
+                    INSERT INTO staff_members (school_id, staff_code, name, email, password_hash, phone, role, designation, department, salary, must_change_password, status)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'Active')
+                ");
+                $stmtLegacy->execute([$schoolId, $code, $name, $email, $fallbackPass, $phone, $role, $designation, $department, $salary]);
+            } catch (\Throwable $t) {}
 
-            school_flash('success', "Staff member '$name' registered successfully with a secure temporary password.");
+            school_log($pdo, $schoolId, (int)($_SESSION['manager_id'] ?? ($_SESSION['staff_id'] ?? 1)), "Added $role: $name ($designation)", 'People');
         } catch (\Exception $e) {
             if ($e instanceof \PDOException && ($e->getCode() == 23000 || (isset($e->errorInfo[1]) && $e->errorInfo[1] == 1062))) {
-                school_flash('error', "A staff member with email '{$email}' or staff code '{$code}' already exists.");
+                school_flash('error', "A staff member with email '{$email}' or code '{$code}' already exists.");
             } else {
                 school_flash('error', 'Error adding staff: ' . $e->getMessage());
             }
@@ -71,10 +100,94 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         school_redirect('staff.php');
     }
     $stfId = (int)($_POST['staff_id'] ?? 0);
-    if ($stfId) {
-        $stmt = $pdo->prepare("DELETE FROM staff_members WHERE id = ? AND school_id = ?");
-        $stmt->execute([$stfId, $schoolId]);
+    $staffCode = trim($_POST['staff_code'] ?? '');
+    $sourceType = trim($_POST['source_type'] ?? '');
+
+    // Strict server-side allowlist for permitted source tables (never interpolate client string into SQL)
+    $allowedSourceMap = [
+        'principal'     => ['table' => 'principals',    'code_col' => 'employee_code', 'role_label' => 'Principal'],
+        'accountant'    => ['table' => 'accountants',   'code_col' => 'employee_code', 'role_label' => 'Accountant'],
+        'staff'         => ['table' => 'staff',         'code_col' => 'employee_code', 'role_label' => 'Support Staff'],
+        'staff_members' => ['table' => 'staff_members', 'code_col' => 'staff_code',    'role_label' => 'Staff Member']
+    ];
+
+    if ($stfId <= 0 || empty($staffCode)) {
+        school_flash('error', 'Invalid staff member identifier or employee code.');
+        school_redirect('staff.php');
+    }
+
+    if (!array_key_exists($sourceType, $allowedSourceMap)) {
+        school_flash('error', 'Invalid staff source type specified.');
+        school_redirect('staff.php');
+    }
+
+    $sourceConfig = $allowedSourceMap[$sourceType];
+    $targetTable = $sourceConfig['table'];
+    $codeCol = $sourceConfig['code_col'];
+    $roleLabel = $sourceConfig['role_label'];
+
+    // Atomic transaction around verification, primary deletion, mirror cleanup, and audit logging
+    $startedTx = false;
+    try {
+        if (!$pdo->inTransaction()) {
+            $pdo->beginTransaction();
+            $startedTx = true;
+        }
+
+        // Step 1: Independently verify that the employee ID, employee code, and school_id match in the target table
+        $findStmt = $pdo->prepare("SELECT {$codeCol} AS emp_code, name FROM `{$targetTable}` WHERE id = ? AND `{$codeCol}` = ? AND school_id = ?");
+        $findStmt->execute([$stfId, $staffCode, $schoolId]);
+        $emp = $findStmt->fetch();
+
+        if (!$emp) {
+            if ($startedTx && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            school_flash('error', 'Staff member record not found or identity mismatch.');
+            school_redirect('staff.php');
+        }
+
+        // Step 2: Delete primary record
+        $delStmt = $pdo->prepare("DELETE FROM `{$targetTable}` WHERE id = ? AND `{$codeCol}` = ? AND school_id = ?");
+        $delStmt->execute([$stfId, $staffCode, $schoolId]);
+        if ($delStmt->rowCount() !== 1) {
+            throw new \RuntimeException("Primary record deletion failed or affected unexpected row count.");
+        }
+
+        // Step 3: Delete exact unique mirror record in staff_members if target table is not staff_members itself
+        if ($targetTable !== 'staff_members') {
+            $chkMirror = $pdo->prepare("SELECT id FROM staff_members WHERE staff_code = ? AND school_id = ?");
+            $chkMirror->execute([$staffCode, $schoolId]);
+            $mirrorIds = $chkMirror->fetchAll(PDO::FETCH_COLUMN);
+
+            if (count($mirrorIds) > 1) {
+                // Ambiguous mapping: more than one record matches staff_code! Stop and roll back.
+                throw new \RuntimeException("Ambiguous mirror mapping: multiple staff_members found for staff_code '{$staffCode}'.");
+            } elseif (count($mirrorIds) === 1) {
+                // Safely delete exact unique mirror record by primary key ID and school_id
+                $delMirror = $pdo->prepare("DELETE FROM staff_members WHERE id = ? AND school_id = ?");
+                $delMirror->execute([$mirrorIds[0], $schoolId]);
+                if ($delMirror->rowCount() !== 1) {
+                    throw new \RuntimeException("Mirror record deletion failed.");
+                }
+            }
+        }
+
+        // Step 4: Write audit log within the same database transaction
+        school_log($pdo, $schoolId, (int)($_SESSION['manager_id'] ?? ($_SESSION['staff_id'] ?? 1)), "Removed {$roleLabel}: {$emp['name']} ({$emp['emp_code']})", 'People');
+
+        // Step 5: Commit transaction
+        if ($startedTx && $pdo->inTransaction()) {
+            $pdo->commit();
+        }
+
         school_flash('success', 'Staff member removed.');
+    } catch (\Throwable $e) {
+        if ($startedTx && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log("Staff deletion failed [School: {$schoolId}, ID: {$stfId}, Table: {$targetTable}, Code: {$staffCode}]: " . $e->getMessage());
+        school_flash('error', 'Error removing staff member: ' . $e->getMessage());
     }
     school_redirect('staff.php');
 }
@@ -87,23 +200,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 
     $targetId = (int)($_POST['staff_id'] ?? 0);
-    $stmt = $pdo->prepare("SELECT id, school_id, staff_code, name, email, role, designation FROM staff_members WHERE id = ? AND school_id = ?");
-    $stmt->execute([$targetId, $schoolId]);
-    $targetStaff = $stmt->fetch();
+
+    // Find target in V2 principals, accountants, or staff
+    $targetStaff = null;
+
+    $pStmt = $pdo->prepare("SELECT id, school_id, employee_code as staff_code, name, email, 'Principal' as role, designation FROM principals WHERE id = ? AND school_id = ?");
+    $pStmt->execute([$targetId, $schoolId]);
+    $targetStaff = $pStmt->fetch();
+
+    if (!$targetStaff) {
+        $aStmt = $pdo->prepare("SELECT id, school_id, employee_code as staff_code, name, email, 'Accountant' as role, designation FROM accountants WHERE id = ? AND school_id = ?");
+        $aStmt->execute([$targetId, $schoolId]);
+        $targetStaff = $aStmt->fetch();
+    }
+
+    if (!$targetStaff) {
+        $stfStmt = $pdo->prepare("SELECT id, school_id, employee_code as staff_code, name, email, staff_type as role, designation FROM staff WHERE id = ? AND school_id = ?");
+        $stfStmt->execute([$targetId, $schoolId]);
+        $stfRow = $stfStmt->fetch();
+        if ($stfRow) {
+            school_flash('error', "Policy Constraint: Support staff & clerks ({$stfRow['name']}) have no portal login accounts under Sanskaar ERP V2 architecture.");
+            school_redirect('staff.php');
+        }
+    }
+
+    if (!$targetStaff) {
+        // Fallback check in staff_members
+        $stmtLegacy = $pdo->prepare("SELECT id, school_id, staff_code, name, email, role, designation FROM staff_members WHERE id = ? AND school_id = ?");
+        $stmtLegacy->execute([$targetId, $schoolId]);
+        $targetStaff = $stmtLegacy->fetch();
+    }
 
     if (!$targetStaff) {
         school_flash('error', 'Staff member not found or does not belong to your institution.');
         school_redirect('staff.php');
     }
 
-    // Role authorization: School Manager can manage Principal, Accountant, and Staff (NOT self, NOT other managers)
-    $allowedRoles = ['Principal', 'Accountant', 'Staff'];
-    if (!in_array($targetStaff['role'], $allowedRoles)) {
+    // Role authorization: School Manager can manage Principal and Accountant credentials
+    $allowedRoles = ['Principal', 'Accountant'];
+    if (!in_array($targetStaff['role'], $allowedRoles, true)) {
         school_flash('error', 'Authorization Denied: You cannot modify credentials for this account role.');
-        school_redirect('staff.php');
-    }
-    if ($targetStaff['id'] === (int)$_SESSION['staff_id']) {
-        school_flash('error', 'Security Rule: Please use your own profile page to change your password.');
         school_redirect('staff.php');
     }
 
@@ -122,15 +258,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         }
         $passwordToSet = $newPass;
     } else {
-        $prefix = ($targetStaff['role'] === 'Principal') ? 'Prn!' : (($targetStaff['role'] === 'Accountant') ? 'Acc!' : 'Stf!');
+        $prefix = ($targetStaff['role'] === 'Principal') ? 'Prn!' : 'Acc!';
         $passwordToSet = $prefix . bin2hex(random_bytes(3)) . '@' . rand(100, 999);
     }
 
     $hash = password_hash($passwordToSet, PASSWORD_DEFAULT);
-    $upStmt = $pdo->prepare("UPDATE staff_members SET password_hash = ?, must_change_password = 1 WHERE id = ? AND school_id = ?");
-    $upStmt->execute([$hash, $targetId, $schoolId]);
 
-    school_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Reset credentials for {$targetStaff['role']}: {$targetStaff['name']} ({$targetStaff['staff_code']})", 'Security');
+    if ($targetStaff['role'] === 'Principal') {
+        $upStmt = $pdo->prepare("UPDATE principals SET password_hash = ?, must_change_password = 1, password_changed_at = NOW(), updated_at = NOW() WHERE id = ? AND school_id = ?");
+        $upStmt->execute([$hash, $targetId, $schoolId]);
+    } else {
+        $upStmt = $pdo->prepare("UPDATE accountants SET password_hash = ?, must_change_password = 1, password_changed_at = NOW(), updated_at = NOW() WHERE id = ? AND school_id = ?");
+        $upStmt->execute([$hash, $targetId, $schoolId]);
+    }
+
+    try {
+        $upStmt2 = $pdo->prepare("UPDATE staff_members SET password_hash = ?, must_change_password = 1 WHERE id = ? AND school_id = ?");
+        $upStmt2->execute([$hash, $targetId, $schoolId]);
+    } catch (\Throwable $t) {}
+
+    school_log($pdo, $schoolId, (int)($_SESSION['manager_id'] ?? ($_SESSION['staff_id'] ?? 1)), "Reset credentials for {$targetStaff['role']}: {$targetStaff['name']} ({$targetStaff['staff_code']})", 'Security');
 
     $_SESSION['reset_password_credential'] = [
         'target_role' => $targetStaff['role'],
@@ -143,28 +290,56 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     school_redirect('staff.php');
 }
 
-// Filter & search
+// Filter & search across V2 role tables
 $search = trim($_GET['search'] ?? '');
 $deptFilter = trim($_GET['department'] ?? '');
 
-$sql = "SELECT * FROM staff_members WHERE school_id = ? AND role NOT IN ('Teacher')";
-$params = [$schoolId];
+$staffUnionSql = "
+    SELECT 'principal' as source_table, p.id, p.school_id, p.employee_code as staff_code, p.name, p.email, p.phone,
+           'Principal' as role, p.designation, 'Academic Leadership' as department, 100000.00 as salary, p.status, p.photo_path as photo, p.created_at
+    FROM principals p WHERE p.school_id = ?
+    UNION ALL
+    SELECT 'accountant' as source_table, a.id, a.school_id, a.employee_code as staff_code, a.name, a.email, a.phone,
+           'Accountant' as role, a.designation, 'Accounts & Finance' as department, 65000.00 as salary, a.status, a.photo_path as photo, a.created_at
+    FROM accountants a WHERE a.school_id = ?
+    UNION ALL
+    SELECT 'staff' as source_table, stf.id, stf.school_id, stf.employee_code as staff_code, stf.name, stf.email, stf.phone,
+           COALESCE(stf.staff_type, 'Staff') as role, stf.designation, stf.department, COALESCE(stf.salary_amount, 35000.00) as salary, stf.status, stf.photo_path as photo, stf.created_at
+    FROM staff stf WHERE stf.school_id = ?
+";
+
+$unionParams = [$schoolId, $schoolId, $schoolId];
+$whereClauses = [];
+$filterParams = [];
 
 if (!empty($deptFilter)) {
-    $sql .= " AND department = ?";
-    $params[] = $deptFilter;
+    $whereClauses[] = "department = ?";
+    $filterParams[] = $deptFilter;
 }
 if (!empty($search)) {
-    $sql .= " AND (name LIKE ? OR designation LIKE ? OR phone LIKE ?)";
-    $params[] = "%$search%";
-    $params[] = "%$search%";
-    $params[] = "%$search%";
+    $whereClauses[] = "(name LIKE ? OR designation LIKE ? OR phone LIKE ?)";
+    $filterParams[] = "%$search%";
+    $filterParams[] = "%$search%";
+    $filterParams[] = "%$search%";
 }
-$sql .= " ORDER BY name ASC";
 
-$stmt = $pdo->prepare($sql);
-$stmt->execute($params);
+$finalSql = "SELECT * FROM ($staffUnionSql) AS all_support";
+if (!empty($whereClauses)) {
+    $finalSql .= " WHERE " . implode(' AND ', $whereClauses);
+}
+$finalSql .= " ORDER BY name ASC";
+
+$stmt = $pdo->prepare($finalSql);
+$stmt->execute(array_merge($unionParams, $filterParams));
 $staffMembers = $stmt->fetchAll();
+
+if (empty($staffMembers) && empty($search) && empty($deptFilter)) {
+    // Fallback to staff_members if V2 tables empty
+    $legacySql = "SELECT * FROM staff_members WHERE school_id = ? AND role NOT IN ('Teacher', 'School_Manager') ORDER BY name ASC";
+    $legacyStmt = $pdo->prepare($legacySql);
+    $legacyStmt->execute([$schoolId]);
+    $staffMembers = $legacyStmt->fetchAll();
+}
 
 require_once 'includes/header.php';
 require_once 'includes/sidebar.php';
@@ -320,7 +495,9 @@ require_once 'includes/sidebar.php';
                         <form method="POST" onsubmit="return confirm('Remove this staff member?');" class="inline">
                           <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
                           <input type="hidden" name="action" value="delete_staff">
+                          <input type="hidden" name="source_type" value="<?php echo htmlspecialchars($s['source_table'] ?? 'staff_members'); ?>">
                           <input type="hidden" name="staff_id" value="<?php echo $s['id']; ?>">
+                          <input type="hidden" name="staff_code" value="<?php echo htmlspecialchars($s['staff_code']); ?>">
                           <button type="submit" class="text-slate-400 hover:text-rose-600 p-1">
                             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                           </button>

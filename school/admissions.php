@@ -70,13 +70,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $stmt = $pdo->prepare("
                 INSERT INTO students (
-                    school_id, student_code, roll_no, name, nepali_name, gender, class_id, section_id,
+                    school_id, student_code, login_id, roll_no, name, nepali_name, gender, class_id, section_id,
                     class_name, section_name, admission_no, admission_year, dob_bs, dob_ad,
                     blood_group, house, father_name, mother_name, guardian_name, parent_phone,
                     email, password_hash, must_change_password, address, transport_route, attendance_rate, fee_status, fee_due,
                     gpa, neb_symbol_no, status
                 ) VALUES (
-                    ?, ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, '2083 BS', ?, ?,
                     ?, ?, ?, ?, ?, ?,
                     ?, ?, 1, ?, ?, 100.00, 'Paid', 0.00,
@@ -84,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 )
             ");
             $stmt->execute([
-                $schoolId, $studentCode, $nextRoll, $name, $nepaliName, $gender, $classId, $sectionId,
+                $schoolId, $studentCode, $studentCode, $nextRoll, $name, $nepaliName, $gender, $classId, $sectionId,
                 $className, $sectionName, $admissionNo, $dobBs, $dobAd,
                 $bloodGroup, $house, $fatherName, $motherName, $fatherName, $parentPhone,
                 $email, $defaultPass, $fullAddress, $transportRoute, $symbolNo

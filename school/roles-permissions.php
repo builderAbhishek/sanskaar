@@ -22,12 +22,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
 $selectedRole = $_GET['role'] ?? 'Teacher';
 
-// Query counts per role from staff_members
-$countStmt = $pdo->prepare("SELECT role, COUNT(id) as count FROM staff_members WHERE school_id = ? GROUP BY role");
-$countStmt->execute([$schoolId]);
-$roleCounts = [];
-while ($row = $countStmt->fetch()) {
-    $roleCounts[$row['role']] = (int)$row['count'];
+// Query counts per role from V2 role tables with backward compatible fallback
+$roleCounts = [
+    'Principal' => 0,
+    'Teacher' => 0,
+    'Accountant' => 0,
+    'Staff' => 0
+];
+
+try {
+    $pCnt = $pdo->prepare("SELECT COUNT(id) FROM principals WHERE school_id = ?");
+    $pCnt->execute([$schoolId]);
+    $roleCounts['Principal'] = (int)$pCnt->fetchColumn();
+
+    $tCnt = $pdo->prepare("SELECT COUNT(id) FROM teachers WHERE school_id = ?");
+    $tCnt->execute([$schoolId]);
+    $roleCounts['Teacher'] = (int)$tCnt->fetchColumn();
+
+    $aCnt = $pdo->prepare("SELECT COUNT(id) FROM accountants WHERE school_id = ?");
+    $aCnt->execute([$schoolId]);
+    $roleCounts['Accountant'] = (int)$aCnt->fetchColumn();
+
+    $sCnt = $pdo->prepare("SELECT COUNT(id) FROM staff WHERE school_id = ?");
+    $sCnt->execute([$schoolId]);
+    $roleCounts['Staff'] = (int)$sCnt->fetchColumn();
+} catch (Exception $e) {
+    // Fallback if V2 tables not accessible
+}
+
+// Fallback to staff_members if counts are 0
+if ($roleCounts['Principal'] === 0 && $roleCounts['Teacher'] === 0 && $roleCounts['Accountant'] === 0) {
+    try {
+        $countStmt = $pdo->prepare("SELECT role, COUNT(id) as count FROM staff_members WHERE school_id = ? GROUP BY role");
+        $countStmt->execute([$schoolId]);
+        while ($row = $countStmt->fetch()) {
+            $roleCounts[$row['role']] = (int)$row['count'];
+        }
+    } catch (Exception $e) {}
 }
 
 $modules = [

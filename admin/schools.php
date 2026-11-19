@@ -171,19 +171,34 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $initialPassword = 'Mgr!' . bin2hex(random_bytes(4)) . '#' . rand(100, 999);
             $hash = password_hash($initialPassword, PASSWORD_DEFAULT);
 
-            // Insert initial School Manager into staff_members table
-            $stmtStaff = $pdo->prepare("
-                INSERT INTO staff_members (
-                    school_id, staff_code, name, email, password_hash, phone, role,
-                    designation, department, salary, must_change_password, status
+            // Insert initial School Manager into V2 managers table (and staff_members for legacy compatibility)
+            $stmtManager = $pdo->prepare("
+                INSERT INTO managers (
+                    school_id, employee_code, name, login_id, email, password_hash, phone,
+                    designation, must_change_password, status, joining_date, created_at
                 ) VALUES (
-                    ?, ?, ?, ?, ?, ?, 'School_Manager',
-                    'Institutional Principal & Manager', 'Administration', 75000, 1, 'Active'
+                    ?, ?, ?, ?, ?, ?, ?,
+                    'Institutional Principal & Manager', 1, 'ACTIVE', CURDATE(), NOW()
                 )
             ");
-            $stmtStaff->execute([
-                $newId, $staffCode, $managerName, $managerEmail, $hash, $phone
+            $stmtManager->execute([
+                $newId, $staffCode, $managerName, $managerEmail, $managerEmail, $hash, $phone
             ]);
+
+            try {
+                $stmtStaff = $pdo->prepare("
+                    INSERT INTO staff_members (
+                        school_id, staff_code, name, email, password_hash, phone, role,
+                        designation, department, salary, must_change_password, status
+                    ) VALUES (
+                        ?, ?, ?, ?, ?, ?, 'School_Manager',
+                        'Institutional Principal & Manager', 'Administration', 75000, 1, 'Active'
+                    )
+                ");
+                $stmtStaff->execute([
+                    $newId, $staffCode, $managerName, $managerEmail, $hash, $phone
+                ]);
+            } catch (\Throwable $t) {}
 
             // Ensure baseline institutional settings row exists
             $stmtSettings = $pdo->prepare("
@@ -424,22 +439,29 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             admin_redirect('schools.php');
         }
 
-        // Fetch or auto-provision manager
-        $mStmt = $pdo->prepare("SELECT id, name, email, staff_code, role FROM staff_members WHERE school_id = ? AND (role = 'School_Manager' OR role LIKE '%Manager%') ORDER BY id ASC LIMIT 1");
+        // Fetch or auto-provision manager in V2 managers table
+        $mStmt = $pdo->prepare("SELECT id, name, email, employee_code as staff_code, login_id FROM managers WHERE school_id = ? ORDER BY id ASC LIMIT 1");
         $mStmt->execute([$schoolId]);
         $mgr = $mStmt->fetch();
 
         if (!$mgr) {
-            $mgrEmail = !empty($schoolRow['email']) ? $schoolRow['email'] : 'manager_' . strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $schoolRow['school_code'])) . '@sanskaar.io';
-            $mgrCode = 'MGR-' . str_pad((string)$schoolId, 3, '0', STR_PAD_LEFT);
+            // Check legacy staff_members
+            $mStmt2 = $pdo->prepare("SELECT id, name, email, staff_code, role FROM staff_members WHERE school_id = ? AND (role = 'School_Manager' OR role LIKE '%Manager%') ORDER BY id ASC LIMIT 1");
+            $mStmt2->execute([$schoolId]);
+            $mgrLegacy = $mStmt2->fetch();
+
+            $mgrEmail = !empty($mgrLegacy['email']) ? $mgrLegacy['email'] : (!empty($schoolRow['email']) ? $schoolRow['email'] : 'manager_' . strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $schoolRow['school_code'])) . '@sanskaar.io');
+            $mgrCode = !empty($mgrLegacy['staff_code']) ? $mgrLegacy['staff_code'] : ('MGR-' . str_pad((string)$schoolId, 3, '0', STR_PAD_LEFT));
+            $mgrName = !empty($mgrLegacy['name']) ? $mgrLegacy['name'] : 'School Manager';
             $initialHash = password_hash('TempPass@123', PASSWORD_DEFAULT);
+
             $insStmt = $pdo->prepare("
-                INSERT INTO staff_members (school_id, staff_code, name, email, password_hash, must_change_password, role, designation, department, salary, status)
-                VALUES (?, ?, 'School Manager', ?, ?, 1, 'School_Manager', 'Institutional Principal & Manager', 'Administration', 75000, 'Active')
+                INSERT INTO managers (school_id, employee_code, name, login_id, email, password_hash, must_change_password, designation, status, joining_date, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, 1, 'Institutional Principal & Manager', 'ACTIVE', CURDATE(), NOW())
             ");
-            $insStmt->execute([$schoolId, $mgrCode, $mgrEmail, $initialHash]);
+            $insStmt->execute([$schoolId, $mgrCode, $mgrName, $mgrEmail, $mgrEmail, $initialHash]);
             $newMgrId = (int)$pdo->lastInsertId();
-            $mgr = ['id' => $newMgrId, 'name' => 'School Manager', 'email' => $mgrEmail, 'staff_code' => $mgrCode, 'role' => 'School_Manager'];
+            $mgr = ['id' => $newMgrId, 'name' => $mgrName, 'email' => $mgrEmail, 'staff_code' => $mgrCode, 'login_id' => $mgrEmail];
         }
 
         $mode = $_POST['mode'] ?? 'auto';
@@ -461,8 +483,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
 
         $newHash = password_hash($finalPass, PASSWORD_DEFAULT);
-        $upStmt = $pdo->prepare("UPDATE staff_members SET password_hash = ?, must_change_password = 1 WHERE id = ? AND school_id = ?");
+        $upStmt = $pdo->prepare("UPDATE managers SET password_hash = ?, must_change_password = 1, password_changed_at = NOW(), updated_at = NOW() WHERE id = ? AND school_id = ?");
         $upStmt->execute([$newHash, $mgr['id'], $schoolId]);
+
+        try {
+            $upStmt2 = $pdo->prepare("UPDATE staff_members SET password_hash = ?, must_change_password = 1 WHERE school_id = ? AND (role = 'School_Manager' OR id = ?)");
+            $upStmt2->execute([$newHash, $schoolId, $mgr['id']]);
+        } catch (\Throwable $t) {}
 
         admin_log($pdo, (int)$_SESSION['admin_id'], $schoolId, "Super Admin reset password for School Manager: {$mgr['name']} ({$mgr['staff_code']})", 'Security', 'Success');
 
@@ -565,11 +592,27 @@ try {
     $dataSql = "
         SELECT s.*, p.name AS plan_name, p.price_npr AS plan_price,
             (SELECT COUNT(*) FROM students WHERE school_id = s.id) as actual_students,
-            (SELECT COUNT(*) FROM staff_members WHERE school_id = s.id AND role = 'Teacher') as actual_teachers,
-            (SELECT id FROM staff_members WHERE school_id = s.id AND (role = 'School_Manager' OR role LIKE '%Manager%') ORDER BY id ASC LIMIT 1) as manager_id,
-            (SELECT name FROM staff_members WHERE school_id = s.id AND (role = 'School_Manager' OR role LIKE '%Manager%') ORDER BY id ASC LIMIT 1) as manager_name,
-            (SELECT email FROM staff_members WHERE school_id = s.id AND (role = 'School_Manager' OR role LIKE '%Manager%') ORDER BY id ASC LIMIT 1) as manager_email,
-            (SELECT staff_code FROM staff_members WHERE school_id = s.id AND (role = 'School_Manager' OR role LIKE '%Manager%') ORDER BY id ASC LIMIT 1) as manager_code
+            (SELECT COALESCE(
+                NULLIF((SELECT COUNT(*) FROM teachers WHERE school_id = s.id), 0),
+                (SELECT COUNT(*) FROM staff_members WHERE school_id = s.id AND role = 'Teacher'),
+                0
+            )) as actual_teachers,
+            (SELECT COALESCE(
+                (SELECT id FROM managers WHERE school_id = s.id ORDER BY id ASC LIMIT 1),
+                (SELECT id FROM staff_members WHERE school_id = s.id AND (role = 'School_Manager' OR role LIKE '%Manager%') ORDER BY id ASC LIMIT 1)
+            )) as manager_id,
+            (SELECT COALESCE(
+                (SELECT name FROM managers WHERE school_id = s.id ORDER BY id ASC LIMIT 1),
+                (SELECT name FROM staff_members WHERE school_id = s.id AND (role = 'School_Manager' OR role LIKE '%Manager%') ORDER BY id ASC LIMIT 1)
+            )) as manager_name,
+            (SELECT COALESCE(
+                (SELECT email FROM managers WHERE school_id = s.id ORDER BY id ASC LIMIT 1),
+                (SELECT email FROM staff_members WHERE school_id = s.id AND (role = 'School_Manager' OR role LIKE '%Manager%') ORDER BY id ASC LIMIT 1)
+            )) as manager_email,
+            (SELECT COALESCE(
+                (SELECT employee_code FROM managers WHERE school_id = s.id ORDER BY id ASC LIMIT 1),
+                (SELECT staff_code FROM staff_members WHERE school_id = s.id AND (role = 'School_Manager' OR role LIKE '%Manager%') ORDER BY id ASC LIMIT 1)
+            )) as manager_code
         FROM schools s 
         LEFT JOIN subscription_plans p ON p.id = s.plan_id 
         $whereSql 

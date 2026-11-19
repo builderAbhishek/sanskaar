@@ -115,7 +115,15 @@ try {
 } catch (PDOException $e) {}
 
 try {
-    $institutionalStaffCount = (int)$pdo->query("SELECT COUNT(*) FROM staff_members")->fetchColumn();
+    $institutionalStaffCount = (int)$pdo->query("SELECT 
+        (SELECT COUNT(*) FROM managers) + 
+        (SELECT COUNT(*) FROM principals) + 
+        (SELECT COUNT(*) FROM teachers) + 
+        (SELECT COUNT(*) FROM accountants) + 
+        (SELECT COUNT(*) FROM staff)")->fetchColumn();
+    if ($institutionalStaffCount === 0) {
+        $institutionalStaffCount = (int)$pdo->query("SELECT COUNT(*) FROM staff_members")->fetchColumn();
+    }
 } catch (PDOException $e) {}
 
 try {
@@ -146,13 +154,13 @@ $baseDirectorySql = "
         'admin' AS source_table,
         a.id,
         a.name,
-        a.email AS login_identifier,
+        COALESCE(a.login_id, a.email) AS login_identifier,
         a.role,
         'Sanskaar ERP Platform' AS organization,
         0 AS school_id,
         '' AS school_code,
         '' AS phone,
-        COALESCE(a.status, 'Active') AS status,
+        COALESCE(a.status, 'ACTIVE') AS status,
         a.must_change_password,
         a.created_at,
         a.last_login_at
@@ -161,21 +169,97 @@ $baseDirectorySql = "
     UNION ALL
 
     SELECT 
-        'staff' AS source_table,
-        sm.id,
-        sm.name,
-        sm.email AS login_identifier,
-        sm.role,
+        'managers' AS source_table,
+        m.id,
+        m.name,
+        COALESCE(m.login_id, m.email) AS login_identifier,
+        'School_Manager' AS role,
         COALESCE(s.name, 'Unassigned Institution') AS organization,
-        sm.school_id,
+        m.school_id,
         COALESCE(s.school_code, '') AS school_code,
-        COALESCE(sm.phone, '') AS phone,
-        COALESCE(sm.status, 'Active') AS status,
-        sm.must_change_password,
-        sm.created_at,
+        COALESCE(m.phone, '') AS phone,
+        COALESCE(m.status, 'ACTIVE') AS status,
+        m.must_change_password,
+        m.created_at,
+        m.last_login_at
+    FROM managers m
+    LEFT JOIN schools s ON s.id = m.school_id
+
+    UNION ALL
+
+    SELECT 
+        'principals' AS source_table,
+        p.id,
+        p.name,
+        COALESCE(p.login_id, p.email) AS login_identifier,
+        'Principal' AS role,
+        COALESCE(s.name, 'Unassigned Institution') AS organization,
+        p.school_id,
+        COALESCE(s.school_code, '') AS school_code,
+        COALESCE(p.phone, '') AS phone,
+        COALESCE(p.status, 'ACTIVE') AS status,
+        p.must_change_password,
+        p.created_at,
+        p.last_login_at
+    FROM principals p
+    LEFT JOIN schools s ON s.id = p.school_id
+
+    UNION ALL
+
+    SELECT 
+        'teachers' AS source_table,
+        t.id,
+        t.name,
+        COALESCE(t.login_id, t.email) AS login_identifier,
+        'Teacher' AS role,
+        COALESCE(s.name, 'Unassigned Institution') AS organization,
+        t.school_id,
+        COALESCE(s.school_code, '') AS school_code,
+        COALESCE(t.phone, '') AS phone,
+        COALESCE(t.status, 'ACTIVE') AS status,
+        t.must_change_password,
+        t.created_at,
+        t.last_login_at
+    FROM teachers t
+    LEFT JOIN schools s ON s.id = t.school_id
+
+    UNION ALL
+
+    SELECT 
+        'accountants' AS source_table,
+        a.id,
+        a.name,
+        COALESCE(a.login_id, a.email) AS login_identifier,
+        'Accountant' AS role,
+        COALESCE(s.name, 'Unassigned Institution') AS organization,
+        a.school_id,
+        COALESCE(s.school_code, '') AS school_code,
+        COALESCE(a.phone, '') AS phone,
+        COALESCE(a.status, 'ACTIVE') AS status,
+        a.must_change_password,
+        a.created_at,
+        a.last_login_at
+    FROM accountants a
+    LEFT JOIN schools s ON s.id = a.school_id
+
+    UNION ALL
+
+    SELECT 
+        'staff' AS source_table,
+        stf.id,
+        stf.name,
+        COALESCE(stf.email, stf.employee_code) AS login_identifier,
+        COALESCE(stf.staff_type, 'Staff') AS role,
+        COALESCE(s.name, 'Unassigned Institution') AS organization,
+        stf.school_id,
+        COALESCE(s.school_code, '') AS school_code,
+        COALESCE(stf.phone, '') AS phone,
+        COALESCE(stf.status, 'ACTIVE') AS status,
+        0 AS must_change_password,
+        stf.created_at,
         NULL AS last_login_at
-    FROM staff_members sm
-    LEFT JOIN schools s ON s.id = sm.school_id
+    FROM staff stf
+    LEFT JOIN schools s ON s.id = stf.school_id
 
     UNION ALL
 
@@ -183,7 +267,7 @@ $baseDirectorySql = "
         'student' AS source_table,
         st.id,
         st.name,
-        COALESCE(st.email, st.student_code) AS login_identifier,
+        COALESCE(st.login_id, st.admission_no, st.student_code) AS login_identifier,
         'Student' AS role,
         COALESCE(s.name, 'Unassigned Institution') AS organization,
         st.school_id,
@@ -192,7 +276,7 @@ $baseDirectorySql = "
         COALESCE(st.status, 'Active') AS status,
         st.must_change_password,
         st.created_at,
-        NULL AS last_login_at
+        st.last_login_at
     FROM students st
     LEFT JOIN schools s ON s.id = st.school_id
 ";

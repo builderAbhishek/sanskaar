@@ -21,11 +21,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
     $genMonth = sanitize_input($_POST['gen_month'] ?? 'Mangsir 2083');
 
+    $empUnionSql = "
+        SELECT id, employee_code as staff_code, name, designation, department, COALESCE(basic_salary, 65000.00) as salary FROM teachers WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+        UNION ALL
+        SELECT id, employee_code as staff_code, name, designation, department, COALESCE(salary_amount, 35000.00) as salary FROM staff WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+        UNION ALL
+        SELECT id, employee_code as staff_code, name, designation, 'Accounts' as department, 65000.00 as salary FROM accountants WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+        UNION ALL
+        SELECT id, employee_code as staff_code, name, designation, 'Administration' as department, 100000.00 as salary FROM principals WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+    ";
+
     try {
-        // Fetch all active staff
-        $stmt = $pdo->prepare("SELECT id, salary FROM staff_members WHERE school_id = ? AND status = 'Active'");
-        $stmt->execute([$schoolId]);
+        // Fetch all active staff from V2 role tables (with legacy fallback)
+        $stmt = $pdo->prepare($empUnionSql);
+        $stmt->execute([$schoolId, $schoolId, $schoolId, $schoolId]);
         $allStaff = $stmt->fetchAll();
+
+        if (empty($allStaff)) {
+            $stmtLegacy = $pdo->prepare("SELECT id, salary FROM staff_members WHERE school_id = ? AND status = 'Active'");
+            $stmtLegacy->execute([$schoolId]);
+            $allStaff = $stmtLegacy->fetchAll();
+        }
 
         $count = 0;
         foreach ($allStaff as $s) {
@@ -58,6 +74,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 // Fetch Staff details for selected employee
 $staff = null;
 try {
+    $empUnionSqlSingle = "
+        SELECT id, employee_code as staff_code, name, designation, department, COALESCE(basic_salary, 65000.00) as salary FROM teachers WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+        UNION ALL
+        SELECT id, employee_code as staff_code, name, designation, department, COALESCE(salary_amount, 35000.00) as salary FROM staff WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+        UNION ALL
+        SELECT id, employee_code as staff_code, name, designation, 'Accounts' as department, 65000.00 as salary FROM accountants WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+        UNION ALL
+        SELECT id, employee_code as staff_code, name, designation, 'Administration' as department, 100000.00 as salary FROM principals WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+    ";
+
     $stmt = $pdo->prepare("
         SELECT sm.*, 
                COALESCE(ss.basic_salary, sm.salary) as basic_pay,
@@ -67,21 +93,46 @@ try {
                COALESCE(ss.status, 'Paid') as payment_status,
                COALESCE(ss.paid_date, '2083-08-01') as paid_date,
                COALESCE(ss.transaction_ref, 'NABIL/SAL/2083-08/109') as transaction_ref
-        FROM staff_members sm
-        LEFT JOIN staff_salaries ss ON ss.staff_id = sm.id AND ss.school_id = sm.school_id AND ss.salary_month = ?
-        WHERE sm.id = ? AND sm.school_id = ?
+        FROM ($empUnionSqlSingle) sm
+        LEFT JOIN staff_salaries ss ON ss.staff_id = sm.id AND ss.school_id = ? AND ss.salary_month = ?
+        WHERE sm.id = ?
         LIMIT 1
     ");
-    $stmt->execute([$month, $staffId, $schoolId]);
+    $stmt->execute([$schoolId, $schoolId, $schoolId, $schoolId, $schoolId, $month, $staffId]);
     $staff = $stmt->fetch();
+
+    if (!$staff) {
+        $stmtLegacy = $pdo->prepare("
+            SELECT sm.*, 
+                   COALESCE(ss.basic_salary, sm.salary) as basic_pay,
+                   COALESCE(ss.allowance, sm.salary * 0.15) as allowance,
+                   COALESCE(ss.deduction, sm.salary * 0.12) as deduction,
+                   COALESCE(ss.net_salary, (sm.salary + (sm.salary * 0.15) - (sm.salary * 0.12))) as net_payable,
+                   COALESCE(ss.status, 'Paid') as payment_status,
+                   COALESCE(ss.paid_date, '2083-08-01') as paid_date,
+                   COALESCE(ss.transaction_ref, 'NABIL/SAL/2083-08/109') as transaction_ref
+            FROM staff_members sm
+            LEFT JOIN staff_salaries ss ON ss.staff_id = sm.id AND ss.school_id = sm.school_id AND ss.salary_month = ?
+            WHERE sm.id = ? AND sm.school_id = ?
+            LIMIT 1
+        ");
+        $stmtLegacy->execute([$month, $staffId, $schoolId]);
+        $staff = $stmtLegacy->fetch();
+    }
 } catch (\Exception $e) {}
 
 // All staff list for switcher
 $allStaff = [];
 try {
-    $stmt = $pdo->prepare("SELECT id, name, designation, department FROM staff_members WHERE school_id = ? AND status = 'Active' ORDER BY id ASC");
-    $stmt->execute([$schoolId]);
+    $stmt = $pdo->prepare("SELECT id, name, designation, department FROM ($empUnionSqlSingle) AS u ORDER BY id ASC");
+    $stmt->execute([$schoolId, $schoolId, $schoolId, $schoolId]);
     $allStaff = $stmt->fetchAll();
+
+    if (empty($allStaff)) {
+        $stmtLegacy = $pdo->prepare("SELECT id, name, designation, department FROM staff_members WHERE school_id = ? AND status = 'Active' ORDER BY id ASC");
+        $stmtLegacy->execute([$schoolId]);
+        $allStaff = $stmtLegacy->fetchAll();
+    }
 } catch (\Exception $e) {}
 
 require_once 'includes/header.php';

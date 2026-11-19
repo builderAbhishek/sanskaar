@@ -47,18 +47,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     school_redirect('staff-attendance.php');
 }
 
-// Query staff
+// Query support staff from V2 staff table (with legacy fallback)
 $sql = "
-    SELECT sm.*, 
+    SELECT s.id, s.school_id, s.employee_code as staff_code, s.name, s.email, s.phone, s.designation, s.department, s.staff_type as role,
            sa.check_in, sa.check_out, sa.status as att_status, sa.remarks as att_remarks
-    FROM staff_members sm
-    LEFT JOIN staff_attendance sa ON sm.id = sa.staff_id AND sa.attendance_date = ?
-    WHERE sm.school_id = ? AND sm.role NOT IN ('Teacher')
-    ORDER BY sm.name ASC
+    FROM staff s
+    LEFT JOIN staff_attendance sa ON s.id = sa.staff_id AND sa.attendance_date = ?
+    WHERE s.school_id = ? AND s.status IN ('ACTIVE', 'Active')
+    ORDER BY s.name ASC
 ";
 $stmt = $pdo->prepare($sql);
 $stmt->execute([$today, $schoolId]);
 $staffMembers = $stmt->fetchAll();
+
+if (empty($staffMembers)) {
+    $sqlLegacy = "
+        SELECT sm.*, 
+               sa.check_in, sa.check_out, sa.status as att_status, sa.remarks as att_remarks
+        FROM staff_members sm
+        LEFT JOIN staff_attendance sa ON sm.id = sa.staff_id AND sa.attendance_date = ?
+        WHERE sm.school_id = ? AND sm.role NOT IN ('Teacher', 'School_Manager')
+        ORDER BY sm.name ASC
+    ";
+    $stmtLegacy = $pdo->prepare($sqlLegacy);
+    $stmtLegacy->execute([$today, $schoolId]);
+    $staffMembers = $stmtLegacy->fetchAll();
+}
 
 require_once 'includes/header.php';
 require_once 'includes/sidebar.php';

@@ -115,40 +115,70 @@ try {
     }
 } catch (PDOException $e) {}
 
-// 2. Faculty & Staff Members
+// 2. Faculty & Staff Members (V2 Role Architecture with legacy fallback)
 $totalStaffCount = 0;
 $teacherCount = 0;
 try {
-    $staffCountStmt = $pdo->prepare("SELECT COUNT(*) as total, SUM(CASE WHEN role = 'Teacher' THEN 1 ELSE 0 END) as teachers FROM staff_members WHERE school_id = ?");
-    $staffCountStmt->execute([$schoolId]);
-    if ($sfRow = $staffCountStmt->fetch(PDO::FETCH_ASSOC)) {
-        $totalStaffCount = (int)($sfRow['total'] ?? 0);
-        $teacherCount = (int)($sfRow['teachers'] ?? 0);
+    $tStmt = $pdo->prepare("SELECT COUNT(*) FROM teachers WHERE school_id = ?");
+    $tStmt->execute([$schoolId]);
+    $teacherCount = (int)$tStmt->fetchColumn();
+
+    $totStmt = $pdo->prepare("SELECT 
+        (SELECT COUNT(*) FROM teachers WHERE school_id = ?) +
+        (SELECT COUNT(*) FROM staff WHERE school_id = ?) +
+        (SELECT COUNT(*) FROM accountants WHERE school_id = ?) +
+        (SELECT COUNT(*) FROM principals WHERE school_id = ?) AS total");
+    $totStmt->execute([$schoolId, $schoolId, $schoolId, $schoolId]);
+    $totalStaffCount = (int)$totStmt->fetchColumn();
+
+    if ($totalStaffCount === 0) {
+        // Legacy fallback
+        $staffCountStmt = $pdo->prepare("SELECT COUNT(*) as total, SUM(CASE WHEN role = 'Teacher' THEN 1 ELSE 0 END) as teachers FROM staff_members WHERE school_id = ?");
+        $staffCountStmt->execute([$schoolId]);
+        if ($sfRow = $staffCountStmt->fetch(PDO::FETCH_ASSOC)) {
+            $totalStaffCount = (int)($sfRow['total'] ?? 0);
+            $teacherCount = (int)($sfRow['teachers'] ?? 0);
+        }
     }
 } catch (PDOException $e) {}
 
-// 3. Principal Record from staff_members
+// 3. Principal Record from V2 principals table (with legacy fallback)
 $principalRecord = null;
 try {
-    $prStmt = $pdo->prepare("SELECT name, email, phone FROM staff_members WHERE school_id = ? AND (role = 'Principal' OR designation LIKE '%Principal%') ORDER BY id ASC LIMIT 1");
+    $prStmt = $pdo->prepare("SELECT name, email, phone FROM principals WHERE school_id = ? ORDER BY id ASC LIMIT 1");
     $prStmt->execute([$schoolId]);
     $principalRecord = $prStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$principalRecord) {
+        $prStmt2 = $pdo->prepare("SELECT name, email, phone FROM staff_members WHERE school_id = ? AND (role = 'Principal' OR designation LIKE '%Principal%') ORDER BY id ASC LIMIT 1");
+        $prStmt2->execute([$schoolId]);
+        $principalRecord = $prStmt2->fetch(PDO::FETCH_ASSOC);
+    }
 } catch (PDOException $e) {}
 
-// 4. Accountant Record from staff_members
+// 4. Accountant Record from V2 accountants table (with legacy fallback)
 $accountantRecord = null;
 try {
-    $accStmt = $pdo->prepare("SELECT name, email, phone FROM staff_members WHERE school_id = ? AND (role = 'Accountant' OR designation LIKE '%Accountant%' OR department LIKE '%Finance%') ORDER BY id ASC LIMIT 1");
+    $accStmt = $pdo->prepare("SELECT name, email, phone FROM accountants WHERE school_id = ? ORDER BY id ASC LIMIT 1");
     $accStmt->execute([$schoolId]);
     $accountantRecord = $accStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$accountantRecord) {
+        $accStmt2 = $pdo->prepare("SELECT name, email, phone FROM staff_members WHERE school_id = ? AND (role = 'Accountant' OR designation LIKE '%Accountant%' OR department LIKE '%Finance%') ORDER BY id ASC LIMIT 1");
+        $accStmt2->execute([$schoolId]);
+        $accountantRecord = $accStmt2->fetch(PDO::FETCH_ASSOC);
+    }
 } catch (PDOException $e) {}
 
-// 5. IT Admin / School Manager Record from staff_members
+// 5. IT Admin / School Manager Record from V2 managers table (with legacy fallback)
 $itAdminRecord = null;
 try {
-    $itStmt = $pdo->prepare("SELECT name, email, phone, staff_code FROM staff_members WHERE school_id = ? AND (role = 'School_Manager' OR designation LIKE '%IT%') ORDER BY id ASC LIMIT 1");
+    $itStmt = $pdo->prepare("SELECT name, email, phone, employee_code as staff_code FROM managers WHERE school_id = ? ORDER BY id ASC LIMIT 1");
     $itStmt->execute([$schoolId]);
     $itAdminRecord = $itStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$itAdminRecord) {
+        $itStmt2 = $pdo->prepare("SELECT name, email, phone, staff_code FROM staff_members WHERE school_id = ? AND (role = 'School_Manager' OR designation LIKE '%IT%') ORDER BY id ASC LIMIT 1");
+        $itStmt2->execute([$schoolId]);
+        $itAdminRecord = $itStmt2->fetch(PDO::FETCH_ASSOC);
+    }
 } catch (PDOException $e) {}
 
 // 6. Real Subscription Payment History

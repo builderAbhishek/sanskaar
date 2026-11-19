@@ -46,9 +46,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 
     // Mark all active teachers present if not logged
-    $allTeachers = $pdo->prepare("SELECT id FROM staff_members WHERE school_id = ? AND role IN ('Teacher', 'Principal')");
+    $allTeachers = $pdo->prepare("SELECT id FROM teachers WHERE school_id = ? AND status IN ('ACTIVE', 'Active')");
     $allTeachers->execute([$schoolId]);
     $tList = $allTeachers->fetchAll();
+    if (empty($tList)) {
+        $allTeachers2 = $pdo->prepare("SELECT id FROM staff_members WHERE school_id = ? AND role IN ('Teacher', 'Principal')");
+        $allTeachers2->execute([$schoolId]);
+        $tList = $allTeachers2->fetchAll();
+    }
 
     $syncStmt = $pdo->prepare("
         INSERT INTO staff_attendance (school_id, staff_id, attendance_date, check_in, check_out, status, remarks)
@@ -58,23 +63,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     foreach ($tList as $t) {
         $syncStmt->execute([$schoolId, $t['id'], $today]);
     }
-    school_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Synchronized hardware biometric logs for " . count($tList) . " faculty members", 'Attendance');
+    school_log($pdo, $schoolId, (int)($_SESSION['manager_id'] ?? ($_SESSION['staff_id'] ?? 1)), "Synchronized hardware biometric logs for " . count($tList) . " faculty members", 'Attendance');
     school_flash('success', "Biometric log synchronized from facial recognition terminal (BIO-GATE-01). " . count($tList) . " faculty members verified.");
     school_redirect('teacher-attendance.php');
 }
 
-// Query all teachers and today's attendance
+// Query all teachers and today's attendance from V2 teachers table (with legacy fallback)
 $sql = "
-    SELECT sm.*, 
+    SELECT t.id, t.school_id, t.employee_code as staff_code, t.name, t.email, t.phone, t.designation, t.department,
            sa.check_in, sa.check_out, sa.status as att_status, sa.remarks as att_remarks
-    FROM staff_members sm
-    LEFT JOIN staff_attendance sa ON sm.id = sa.staff_id AND sa.attendance_date = ?
-    WHERE sm.school_id = ? AND sm.role IN ('Teacher', 'Principal')
-    ORDER BY sm.name ASC
+    FROM teachers t
+    LEFT JOIN staff_attendance sa ON t.id = sa.staff_id AND sa.attendance_date = ?
+    WHERE t.school_id = ? AND t.status IN ('ACTIVE', 'Active')
+    ORDER BY t.name ASC
 ";
 $stmt = $pdo->prepare($sql);
 $stmt->execute([$today, $schoolId]);
 $teachers = $stmt->fetchAll();
+
+if (empty($teachers)) {
+    $sqlLegacy = "
+        SELECT sm.*, 
+               sa.check_in, sa.check_out, sa.status as att_status, sa.remarks as att_remarks
+        FROM staff_members sm
+        LEFT JOIN staff_attendance sa ON sm.id = sa.staff_id AND sa.attendance_date = ?
+        WHERE sm.school_id = ? AND sm.role IN ('Teacher', 'Principal')
+        ORDER BY sm.name ASC
+    ";
+    $stmtLegacy = $pdo->prepare($sqlLegacy);
+    $stmtLegacy->execute([$today, $schoolId]);
+    $teachers = $stmtLegacy->fetchAll();
+}
 
 $totalFaculty = count($teachers);
 $presentCount = 0;

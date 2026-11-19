@@ -41,9 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error = 'The current password you entered is incorrect.';
                 admin_log($pdo, $adminId, null, 'Failed password change - Invalid current password', 'Security', 'FAILED');
             } else {
-                $newHash = password_hash($newPassword, PASSWORD_DEFAULT);
-                $upStmt = $pdo->prepare("UPDATE admin SET password_hash = ?, must_change_password = 0 WHERE id = ?");
-                $upStmt->execute([$newHash, $adminId]);
+                sanskaar_v2_change_password($pdo, 'Platform_Admin', $adminId, null, $newPassword);
 
                 $_SESSION['must_change_password'] = 0;
                 admin_log($pdo, $adminId, null, 'Administrator updated account password', 'Security', 'SUCCESS');

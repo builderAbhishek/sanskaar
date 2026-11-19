@@ -82,21 +82,23 @@ require_once 'includes/sidebar.php';
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 relative overflow-hidden mb-6">
         <div class="flex flex-col md:flex-row items-start md:items-center gap-6">
           <div class="w-20 h-20 rounded-2xl bg-gradient-to-br from-orange-500 to-amber-600 text-white flex items-center justify-center font-black text-3xl shadow-md border-4 border-white shrink-0">
-            KV
+            <?php echo strtoupper(substr($school['name'] ?? 'SC', 0, 2)); ?>
           </div>
 
           <div class="flex-1 space-y-1">
             <div class="flex flex-wrap items-center gap-3">
-              <h2 class="text-2xl font-bold text-slate-900"><?php echo htmlspecialchars($school['name']); ?></h2>
+              <h2 class="text-2xl font-bold text-slate-900"><?php echo htmlspecialchars($school['name'] ?? ''); ?></h2>
               <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> NEB Affiliated (Code: <?php echo htmlspecialchars($school['school_code']); ?>)
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> NEB Affiliated (Code: <?php echo htmlspecialchars($school['school_code'] ?? ''); ?>)
               </span>
             </div>
+            <?php if (!empty($school['nepali_name'])): ?>
             <p class="text-xs font-semibold text-slate-600"><?php echo htmlspecialchars($school['nepali_name']); ?></p>
-            <p class="text-xs text-slate-500"><?php echo htmlspecialchars($school['address']); ?></p>
+            <?php endif; ?>
+            <p class="text-xs text-slate-500"><?php echo htmlspecialchars($school['address'] ?? ''); ?></p>
             <div class="flex flex-wrap items-center gap-4 text-xs font-medium text-slate-600 pt-1">
-              <span class="flex items-center gap-1.5"><i data-lucide="phone" class="w-3.5 h-3.5 text-slate-400"></i> <?php echo htmlspecialchars($school['phone']); ?></span>
-              <span class="flex items-center gap-1.5"><i data-lucide="mail" class="w-3.5 h-3.5 text-slate-400"></i> <?php echo htmlspecialchars($school['email']); ?></span>
+              <span class="flex items-center gap-1.5"><i data-lucide="phone" class="w-3.5 h-3.5 text-slate-400"></i> <?php echo htmlspecialchars($school['phone'] ?? ''); ?></span>
+              <span class="flex items-center gap-1.5"><i data-lucide="mail" class="w-3.5 h-3.5 text-slate-400"></i> <?php echo htmlspecialchars($school['email'] ?? ''); ?></span>
             </div>
           </div>
         </div>
@@ -116,31 +118,31 @@ require_once 'includes/sidebar.php';
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">School Name (English) *</label>
-              <input type="text" name="name" required value="<?php echo htmlspecialchars($school['name']); ?>" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#E8752F]">
+              <input type="text" name="name" required value="<?php echo htmlspecialchars($school['name'] ?? ''); ?>" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#E8752F]">
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">विद्यालयको नाम (नेपाली)</label>
-              <input type="text" name="nepali_name" value="<?php echo htmlspecialchars($school['nepali_name']); ?>" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#E8752F]">
+              <input type="text" name="nepali_name" value="<?php echo htmlspecialchars($school['nepali_name'] ?? ''); ?>" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#E8752F]">
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Campus Physical Address</label>
-              <input type="text" name="address" value="<?php echo htmlspecialchars($school['address']); ?>" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#E8752F]">
+              <input type="text" name="address" value="<?php echo htmlspecialchars($school['address'] ?? ''); ?>" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#E8752F]">
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Official Telephone Line</label>
-              <input type="text" name="phone" value="<?php echo htmlspecialchars($school['phone']); ?>" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#E8752F]">
+              <input type="text" name="phone" value="<?php echo htmlspecialchars($school['phone'] ?? ''); ?>" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#E8752F]">
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Official Email Address</label>
-              <input type="email" name="email" value="<?php echo htmlspecialchars($school['email']); ?>" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#E8752F]">
+              <input type="email" name="email" value="<?php echo htmlspecialchars($school['email'] ?? ''); ?>" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#E8752F]">
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Head of Institution / Principal</label>
-              <input type="text" name="principal_name" value="<?php echo htmlspecialchars($school['principal_name']); ?>" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#E8752F]">
+              <input type="text" name="principal_name" value="<?php echo htmlspecialchars($school['principal_name'] ?? ''); ?>" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#E8752F]">
             </div>
             <div class="md:col-span-2">
               <label class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Affiliation & Accreditation Line</label>
-              <input type="text" name="affiliation" value="<?php echo htmlspecialchars($school['affiliation']); ?>" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#E8752F]">
+              <input type="text" name="affiliation" value="<?php echo htmlspecialchars($school['affiliation'] ?? ''); ?>" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#E8752F]">
             </div>
           </div>
 

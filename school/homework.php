@@ -67,9 +67,25 @@ $subjects = $pdo->prepare("SELECT DISTINCT name FROM subjects WHERE school_id = 
 $subjects->execute([$schoolId]);
 $subjectList = $subjects->fetchAll();
 
-$teachers = $pdo->prepare("SELECT name FROM staff_members WHERE school_id = ? AND role IN ('Teacher', 'Principal') ORDER BY name ASC");
-$teachers->execute([$schoolId]);
-$teacherList = $teachers->fetchAll();
+$teacherList = [];
+try {
+    $teachers = $pdo->prepare("
+        SELECT name FROM teachers WHERE school_id = ? AND status = 'Active'
+        UNION
+        SELECT name FROM principals WHERE school_id = ? AND status = 'Active'
+        ORDER BY name ASC
+    ");
+    $teachers->execute([$schoolId, $schoolId]);
+    $teacherList = $teachers->fetchAll();
+} catch (Exception $e) {}
+
+if (empty($teacherList)) {
+    try {
+        $teachers = $pdo->prepare("SELECT name FROM staff_members WHERE school_id = ? AND role IN ('Teacher', 'Principal') ORDER BY name ASC");
+        $teachers->execute([$schoolId]);
+        $teacherList = $teachers->fetchAll();
+    } catch (Exception $e) {}
+}
 
 // Filter
 $statusFilter = trim($_GET['status'] ?? '');

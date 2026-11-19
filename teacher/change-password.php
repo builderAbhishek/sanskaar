@@ -28,18 +28,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($newPassword === $currentPassword) {
             $error = 'New password cannot be the same as your temporary or current password.';
         } else {
-            // Verify current password
-            $stmt = $pdo->prepare("SELECT password_hash FROM staff_members WHERE id = ? AND school_id = ? LIMIT 1");
+            // Verify current password from V2 teachers table
+            $stmt = $pdo->prepare("SELECT password_hash FROM teachers WHERE id = ? AND school_id = ? LIMIT 1");
             $stmt->execute([$teacherId, $schoolId]);
             $user = $stmt->fetch();
+            if (!$user) {
+                // Legacy fallback check
+                $stmt = $pdo->prepare("SELECT password_hash FROM staff_members WHERE id = ? AND school_id = ? LIMIT 1");
+                $stmt->execute([$teacherId, $schoolId]);
+                $user = $stmt->fetch();
+            }
 
             if (!$user || !password_verify($currentPassword, $user['password_hash'])) {
                 $error = 'The current password you entered is incorrect.';
                 teacher_log($pdo, $schoolId, $teacherId, 'Failed password change - Invalid current password', 'Security', 'FAILED');
             } else {
-                $newHash = password_hash($newPassword, PASSWORD_DEFAULT);
-                $upStmt = $pdo->prepare("UPDATE staff_members SET password_hash = ?, must_change_password = 0 WHERE id = ? AND school_id = ?");
-                $upStmt->execute([$newHash, $teacherId, $schoolId]);
+                sanskaar_v2_change_password($pdo, 'Teacher', $teacherId, $schoolId, $newPassword);
 
                 $_SESSION['must_change_password'] = 0;
                 teacher_log($pdo, $schoolId, $teacherId, 'Faculty member updated account password', 'Security', 'SUCCESS');
