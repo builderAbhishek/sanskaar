@@ -47,14 +47,32 @@ function school_auth_check(): void {
         || $selfScript === 'change-password.php'
         || $nameScript === 'change-password.php';
 
+    $isOnboardingVerifyPage = defined('SANSKAAR_ONBOARDING_VERIFY_PAGE')
+        || $currentScript === 'onboarding-verify.php'
+        || $selfScript === 'onboarding-verify.php'
+        || $nameScript === 'onboarding-verify.php';
+
     $isLogoutPage = defined('SANSKAAR_LOGOUT_PAGE')
         || $currentScript === 'logout.php'
         || $selfScript === 'logout.php'
         || $nameScript === 'logout.php';
 
-    if (!empty($_SESSION['must_change_password']) && !$isPasswordPage && !$isLogoutPage) {
-        header("Location: change-password.php");
-        exit;
+    if (!empty($_SESSION['must_change_password'])) {
+        if ($isLogoutPage) {
+            return;
+        }
+        $pendingStep = $_SESSION['onboarding_step'] ?? 'password_setup';
+        if ($pendingStep === 'password_setup') {
+            if (!$isPasswordPage) {
+                header("Location: change-password.php");
+                exit;
+            }
+        } else {
+            if (!$isOnboardingVerifyPage && !$isPasswordPage) {
+                header("Location: onboarding-verify.php");
+                exit;
+            }
+        }
     }
 }
 

@@ -13,6 +13,8 @@ $salaryMonth = trim($_GET['month'] ?? 'Mangsir 2083');
 
 // Handle POST: Bulk Disburse Month Payroll
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'disburse_batch') {
+    enforce_financial_write('Bulk Disburse Payroll');
+
     if (!verify_csrf()) {
         accountant_flash('error', 'Security session expired.');
         accountant_redirect('salary.php');
@@ -21,40 +23,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     try {
         $pdo->beginTransaction();
 
-        // Fetch total pending salary for this month
-        $stmt = $pdo->prepare("SELECT COALESCE(SUM(net_salary), 0) FROM staff_salaries WHERE school_id = ? AND salary_month = ? AND status = 'Pending'");
+        // Check for salaries that are 'Approved' by Principal
+        $stmt = $pdo->prepare("SELECT COALESCE(SUM(net_salary), 0) FROM staff_salaries WHERE school_id = ? AND salary_month = ? AND status = 'Approved'");
         $stmt->execute([$schoolId, $salaryMonth]);
-        $pendingTotal = (float)$stmt->fetchColumn();
+        $approvedTotal = (float)$stmt->fetchColumn();
 
-        if ($pendingTotal > 0) {
+        // Also check if there are salaries in 'Submitted' or 'Pending' (not yet approved)
+        $stmtPending = $pdo->prepare("SELECT COUNT(*) FROM staff_salaries WHERE school_id = ? AND salary_month = ? AND status IN ('Submitted', 'Pending')");
+        $stmtPending->execute([$schoolId, $salaryMonth]);
+        $unapprovedCount = (int)$stmtPending->fetchColumn();
+
+        if ($approvedTotal > 0) {
             $date = date('Y-m-d');
             $batchRef = 'NABIL/SAL/' . date('Ym') . '/' . rand(100, 999);
 
-            // Update salaries
+            // Update salaries from 'Approved' to 'Paid'
             $stmt = $pdo->prepare("
                 UPDATE staff_salaries 
                 SET status = 'Paid', paid_date = ?, transaction_ref = ?
-                WHERE school_id = ? AND salary_month = ? AND status = 'Pending'
+                WHERE school_id = ? AND salary_month = ? AND status = 'Approved'
             ");
             $stmt->execute([$date, $batchRef, $schoolId, $salaryMonth]);
 
             // Deduct from Nabil Bank
             $stmt = $pdo->prepare("UPDATE bank_accounts SET current_balance = current_balance - ? WHERE school_id = ? AND bank_name LIKE '%Nabil%' LIMIT 1");
-            $stmt->execute([$pendingTotal, $schoolId]);
+            $stmt->execute([$approvedTotal, $schoolId]);
 
-            // Insert Accounting Voucher
+            // Insert Accounting Voucher for Authorized Disbursement
             $vchNo = 'VCH-2083-' . rand(1000, 9999);
             $stmt = $pdo->prepare("
-                INSERT INTO accounting_vouchers (school_id, voucher_no, voucher_type, voucher_date, debit_account, credit_account, amount, narration, prepared_by, status)
-                VALUES (?, ?, 'Payment', ?, 'Staff Salary & Payroll Expenditure', 'Nabil Bank Operating A/C', ?, ?, ?, 'Approved')
+                INSERT INTO accounting_vouchers (school_id, voucher_no, voucher_type, voucher_date, debit_account, credit_account, amount, narration, prepared_by, approved_by, status, approval_date)
+                VALUES (?, ?, 'Payment', ?, 'Staff Salary & Payroll Expenditure', 'Nabil Bank Operating A/C', ?, ?, ?, 'Principal Approved', 'Approved', NOW())
             ");
-            $narration = "Staff monthly salary batch disbursement for {$salaryMonth} ({$batchRef})";
-            $stmt->execute([$schoolId, $vchNo, $date, $pendingTotal, $narration, $_SESSION['staff_name'] ?? 'Chief Accountant']);
+            $narration = "Staff monthly salary batch disbursement for {$salaryMonth} ({$batchRef}) - Principal Authorized";
+            $stmt->execute([$schoolId, $vchNo, $date, $approvedTotal, $narration, $_SESSION['staff_name'] ?? 'Chief Accountant']);
 
-            accountant_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Disbursed monthly payroll of NPR {$pendingTotal} for {$salaryMonth} ({$batchRef})", 'Payroll', 'SUCCESS');
+            accountant_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Disbursed approved monthly payroll of NPR {$approvedTotal} for {$salaryMonth} ({$batchRef})", 'Payroll', 'SUCCESS');
 
             $pdo->commit();
-            accountant_flash('success', "Monthly payroll of NPR " . number_format($pendingTotal, 2) . " successfully disbursed via Nabil Bank direct batch.");
+            accountant_flash('success', "Approved monthly payroll of NPR " . number_format($approvedTotal, 2) . " successfully disbursed via Nabil Bank direct batch.");
+        } elseif ($unapprovedCount > 0) {
+            $pdo->rollBack();
+            accountant_flash('error', "Disbursement Blocked: {$unapprovedCount} payroll records for {$salaryMonth} are awaiting Principal authorization before funds can be disbursed.");
         } else {
             $pdo->commit();
             accountant_flash('success', "All payroll records for {$salaryMonth} are already paid.");
@@ -76,13 +86,42 @@ $totalCIT = 0.0;
 
 try {
     $empUnionSql = "
-        SELECT id, employee_code as staff_code, name, designation, department, COALESCE(basic_salary, 65000.00) as salary FROM teachers WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+        SELECT id, employee_code as staff_code, name, designation, department,
+               COALESCE(
+                   (SELECT ss.basic_salary FROM staff_salaries ss WHERE ss.school_id = teachers.school_id AND ss.staff_id = teachers.id ORDER BY ss.id DESC LIMIT 1),
+                   (SELECT sm.salary FROM staff_members sm WHERE sm.school_id = teachers.school_id AND sm.staff_code = teachers.employee_code LIMIT 1),
+                   0.00
+               ) as salary 
+        FROM teachers 
+        WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
         UNION ALL
-        SELECT id, employee_code as staff_code, name, designation, department, COALESCE(salary_amount, 35000.00) as salary FROM staff WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+        SELECT id, employee_code as staff_code, name, designation, department, 
+               COALESCE(
+                   salary_amount,
+                   (SELECT ss.basic_salary FROM staff_salaries ss WHERE ss.school_id = staff.school_id AND ss.staff_id = staff.id ORDER BY ss.id DESC LIMIT 1),
+                   (SELECT sm.salary FROM staff_members sm WHERE sm.school_id = staff.school_id AND sm.staff_code = staff.employee_code LIMIT 1),
+                   0.00
+               ) as salary 
+        FROM staff 
+        WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
         UNION ALL
-        SELECT id, employee_code as staff_code, name, designation, 'Accounts' as department, 65000.00 as salary FROM accountants WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+        SELECT id, employee_code as staff_code, name, designation, 'Accounts' as department, 
+               COALESCE(
+                   (SELECT ss.basic_salary FROM staff_salaries ss WHERE ss.school_id = accountants.school_id AND ss.staff_id = accountants.id ORDER BY ss.id DESC LIMIT 1),
+                   (SELECT sm.salary FROM staff_members sm WHERE sm.school_id = accountants.school_id AND sm.staff_code = accountants.employee_code LIMIT 1),
+                   0.00
+               ) as salary 
+        FROM accountants 
+        WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
         UNION ALL
-        SELECT id, employee_code as staff_code, name, designation, 'Administration' as department, 100000.00 as salary FROM principals WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+        SELECT id, employee_code as staff_code, name, designation, 'Administration' as department, 
+               COALESCE(
+                   (SELECT ss.basic_salary FROM staff_salaries ss WHERE ss.school_id = principals.school_id AND ss.staff_id = principals.id ORDER BY ss.id DESC LIMIT 1),
+                   (SELECT sm.salary FROM staff_members sm WHERE sm.school_id = principals.school_id AND sm.staff_code = principals.employee_code LIMIT 1),
+                   0.00
+               ) as salary 
+        FROM principals 
+        WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
     ";
 
     $stmt = $pdo->prepare("

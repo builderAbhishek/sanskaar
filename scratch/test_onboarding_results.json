@@ -1,0 +1,672 @@
+{
+    "total": 133,
+    "passed": 133,
+    "failed": 0,
+    "results": [
+        {
+            "status": "PASS",
+            "name": "[Super Admin] Unauthenticated access to change-password.php redirects to login.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/admin\/login.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] Unauthenticated access to onboarding-verify.php redirects to login.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/admin\/login.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] First login with must_change_password=1 redirects to change-password.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/admin\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] Direct access to dashboard blocked during password setup (redirects to change-password.php)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/admin\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] Direct access to schools.php blocked during password setup",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/admin\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] Direct access to onboarding-verify.php blocked before password change",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/admin\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] change-password.php renders 4-step onboarding stepper in first-login mode",
+            "details": "HTTP 200, body length: 34125"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] Submitting incorrect current password triggers rejection error",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] Submitting short password (< 8 chars) triggers policy rejection",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] Password reuse rejection (cannot match current temporary password)",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] Password confirmation mismatch triggers validation error",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] Successful password setup advances to onboarding-verify.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/admin\/onboarding-verify.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] DB state after password setup: new hash stored, password_changed_at recorded, must_change_password STILL 1",
+            "details": "must_change_password: 1, password_changed_at: 2026-11-20 17:51:03"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] Direct access to dashboard blocked during profile verification (redirects to onboarding-verify.php)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/admin\/onboarding-verify.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] onboarding-verify.php renders profile checklist and confirmation form",
+            "details": "HTTP 200, body length: 35067"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] Submitting profile verification without required acknowledgment is rejected",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] Successful profile verification completes onboarding and redirects to dashboard (index.php)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/admin\/index.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] DB state after onboarding complete: must_change_password IS 0",
+            "details": "must_change_password: 0"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] Post-onboarding full dashboard access granted (HTTP 200)",
+            "details": "HTTP 200, body length: 45191"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] Subsequent visit to change-password.php serves voluntary change form (Cancel enabled)",
+            "details": "HTTP 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] Re-login with old temporary password is rejected",
+            "details": "HTTP 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Super Admin] Re-login with new password succeeds and redirects directly to dashboard (onboarding skipped)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/admin\/index.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] Unauthenticated access to change-password.php redirects to login.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/school\/login.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] Unauthenticated access to onboarding-verify.php redirects to login.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/school\/login.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] First login with must_change_password=1 redirects to change-password.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/school\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] Direct access to dashboard blocked during password setup (redirects to change-password.php)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/school\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] Direct access to teachers.php blocked during password setup",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/school\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] Direct access to onboarding-verify.php blocked before password change",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/school\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] change-password.php renders 4-step onboarding stepper in first-login mode",
+            "details": "HTTP 200, body length: 57569"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] Submitting incorrect current password triggers rejection error",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] Submitting short password (< 8 chars) triggers policy rejection",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] Password reuse rejection (cannot match current temporary password)",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] Password confirmation mismatch triggers validation error",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] Successful password setup advances to onboarding-verify.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/school\/onboarding-verify.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] DB state after password setup: new hash stored, password_changed_at recorded, must_change_password STILL 1",
+            "details": "must_change_password: 1, password_changed_at: 2026-11-20 17:51:06"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] Direct access to dashboard blocked during profile verification (redirects to onboarding-verify.php)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/school\/onboarding-verify.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] onboarding-verify.php renders profile checklist and confirmation form",
+            "details": "HTTP 200, body length: 61375"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] Submitting profile verification without required acknowledgment is rejected",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] Successful profile verification completes onboarding and redirects to dashboard (index.php)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/school\/index.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] DB state after onboarding complete: must_change_password IS 0",
+            "details": "must_change_password: 0"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] Post-onboarding full dashboard access granted (HTTP 200)",
+            "details": "HTTP 200, body length: 61665"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] Subsequent visit to change-password.php serves voluntary change form (Cancel enabled)",
+            "details": "HTTP 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] Re-login with old temporary password is rejected",
+            "details": "HTTP 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[School Manager] Re-login with new password succeeds and redirects directly to dashboard (onboarding skipped)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/school\/index.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] Unauthenticated access to change-password.php redirects to login.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/principal\/login.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] Unauthenticated access to onboarding-verify.php redirects to login.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/principal\/login.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] First login with must_change_password=1 redirects to change-password.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/principal\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] Direct access to dashboard blocked during password setup (redirects to change-password.php)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/principal\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] Direct access to teachers.php blocked during password setup",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/principal\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] Direct access to onboarding-verify.php blocked before password change",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/principal\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] change-password.php renders 4-step onboarding stepper in first-login mode",
+            "details": "HTTP 200, body length: 41418"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] Submitting incorrect current password triggers rejection error",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] Submitting short password (< 8 chars) triggers policy rejection",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] Password reuse rejection (cannot match current temporary password)",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] Password confirmation mismatch triggers validation error",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] Successful password setup advances to onboarding-verify.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/principal\/onboarding-verify.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] DB state after password setup: new hash stored, password_changed_at recorded, must_change_password STILL 1",
+            "details": "must_change_password: 1, password_changed_at: 2026-11-20 17:51:11"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] Direct access to dashboard blocked during profile verification (redirects to onboarding-verify.php)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/principal\/onboarding-verify.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] onboarding-verify.php renders profile checklist and confirmation form",
+            "details": "HTTP 200, body length: 45305"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] Submitting profile verification without required acknowledgment is rejected",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] Successful profile verification completes onboarding and redirects to dashboard (index.php)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/principal\/index.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] DB state after onboarding complete: must_change_password IS 0",
+            "details": "must_change_password: 0"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] Post-onboarding full dashboard access granted (HTTP 200)",
+            "details": "HTTP 200, body length: 51067"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] Subsequent visit to change-password.php serves voluntary change form (Cancel enabled)",
+            "details": "HTTP 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] Re-login with old temporary password is rejected",
+            "details": "HTTP 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Principal] Re-login with new password succeeds and redirects directly to dashboard (onboarding skipped)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/principal\/index.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] Unauthenticated access to change-password.php redirects to login.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/accountant\/login.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] Unauthenticated access to onboarding-verify.php redirects to login.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/accountant\/login.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] First login with must_change_password=1 redirects to change-password.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/accountant\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] Direct access to dashboard blocked during password setup (redirects to change-password.php)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/accountant\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] Direct access to pending-fees.php blocked during password setup",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/accountant\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] Direct access to onboarding-verify.php blocked before password change",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/accountant\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] change-password.php renders 4-step onboarding stepper in first-login mode",
+            "details": "HTTP 200, body length: 38221"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] Submitting incorrect current password triggers rejection error",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] Submitting short password (< 8 chars) triggers policy rejection",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] Password reuse rejection (cannot match current temporary password)",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] Password confirmation mismatch triggers validation error",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] Successful password setup advances to onboarding-verify.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/accountant\/onboarding-verify.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] DB state after password setup: new hash stored, password_changed_at recorded, must_change_password STILL 1",
+            "details": "must_change_password: 1, password_changed_at: 2026-11-20 17:51:16"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] Direct access to dashboard blocked during profile verification (redirects to onboarding-verify.php)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/accountant\/onboarding-verify.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] onboarding-verify.php renders profile checklist and confirmation form",
+            "details": "HTTP 200, body length: 41842"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] Submitting profile verification without required acknowledgment is rejected",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] Successful profile verification completes onboarding and redirects to dashboard (index.php)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/accountant\/index.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] DB state after onboarding complete: must_change_password IS 0",
+            "details": "must_change_password: 0"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] Post-onboarding full dashboard access granted (HTTP 200)",
+            "details": "HTTP 200, body length: 48587"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] Subsequent visit to change-password.php serves voluntary change form (Cancel enabled)",
+            "details": "HTTP 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] Re-login with old temporary password is rejected",
+            "details": "HTTP 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Accountant] Re-login with new password succeeds and redirects directly to dashboard (onboarding skipped)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/accountant\/index.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] Unauthenticated access to change-password.php redirects to login.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/teacher\/login.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] Unauthenticated access to onboarding-verify.php redirects to login.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/teacher\/login.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] First login with must_change_password=1 redirects to change-password.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/teacher\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] Direct access to dashboard blocked during password setup (redirects to change-password.php)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/teacher\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] Direct access to marks-entry.php blocked during password setup",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/teacher\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] Direct access to onboarding-verify.php blocked before password change",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/teacher\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] change-password.php renders 4-step onboarding stepper in first-login mode",
+            "details": "HTTP 200, body length: 40936"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] Submitting incorrect current password triggers rejection error",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] Submitting short password (< 8 chars) triggers policy rejection",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] Password reuse rejection (cannot match current temporary password)",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] Password confirmation mismatch triggers validation error",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] Successful password setup advances to onboarding-verify.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/teacher\/onboarding-verify.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] DB state after password setup: new hash stored, password_changed_at recorded, must_change_password STILL 1",
+            "details": "must_change_password: 1, password_changed_at: 2026-11-20 17:51:21"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] Direct access to dashboard blocked during profile verification (redirects to onboarding-verify.php)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/teacher\/onboarding-verify.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] onboarding-verify.php renders profile checklist and confirmation form",
+            "details": "HTTP 200, body length: 43835"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] Submitting profile verification without required acknowledgment is rejected",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] Successful profile verification completes onboarding and redirects to dashboard (index.php)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/teacher\/index.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] DB state after onboarding complete: must_change_password IS 0",
+            "details": "must_change_password: 0"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] Post-onboarding full dashboard access granted (HTTP 200)",
+            "details": "HTTP 200, body length: 42296"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] Subsequent visit to change-password.php serves voluntary change form (Cancel enabled)",
+            "details": "HTTP 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] Re-login with old temporary password is rejected",
+            "details": "HTTP 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Teacher] Re-login with new password succeeds and redirects directly to dashboard (onboarding skipped)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/teacher\/index.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] Unauthenticated access to change-password.php redirects to login.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/student\/login.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] Unauthenticated access to onboarding-verify.php redirects to login.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/student\/login.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] First login with must_change_password=1 redirects to change-password.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/student\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] Direct access to dashboard blocked during password setup (redirects to change-password.php)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/student\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] Direct access to fees.php blocked during password setup",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/student\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] Direct access to onboarding-verify.php blocked before password change",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/student\/change-password.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] change-password.php renders 4-step onboarding stepper in first-login mode",
+            "details": "HTTP 200, body length: 35291"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] Submitting incorrect current password triggers rejection error",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] Submitting short password (< 8 chars) triggers policy rejection",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] Password reuse rejection (cannot match current temporary password)",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] Password confirmation mismatch triggers validation error",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] Successful password setup advances to onboarding-verify.php",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/student\/onboarding-verify.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] DB state after password setup: new hash stored, password_changed_at recorded, must_change_password STILL 1",
+            "details": "must_change_password: 1, password_changed_at: 2026-11-20 17:51:24"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] Direct access to dashboard blocked during profile verification (redirects to onboarding-verify.php)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/student\/onboarding-verify.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] onboarding-verify.php renders profile checklist and confirmation form",
+            "details": "HTTP 200, body length: 38076"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] Submitting profile verification without required acknowledgment is rejected",
+            "details": "Response code: 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] Successful profile verification completes onboarding and redirects to dashboard (index.php)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/student\/index.php"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] DB state after onboarding complete: must_change_password IS 0",
+            "details": "must_change_password: 0"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] Post-onboarding full dashboard access granted (HTTP 200)",
+            "details": "HTTP 200, body length: 40123"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] Subsequent visit to change-password.php serves voluntary change form (Cancel enabled)",
+            "details": "HTTP 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] Re-login with old temporary password is rejected",
+            "details": "HTTP 200"
+        },
+        {
+            "status": "PASS",
+            "name": "[Student] Re-login with new password succeeds and redirects directly to dashboard (onboarding skipped)",
+            "details": "HTTP 302, Redirect: http:\/\/127.0.0.1:8088\/student\/index.php"
+        },
+        {
+            "status": "PASS",
+            "name": "Production database sanskaar_db remained 100% untouched",
+            "details": ""
+        }
+    ]
+}

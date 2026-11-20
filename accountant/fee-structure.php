@@ -11,6 +11,8 @@ $breadcrumb = 'Finance';
 
 // Handle POST: Add or Update Class Fee Structure
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'save_fee_structure') {
+    enforce_financial_write('Save Fee Structure');
+
     if (!verify_csrf()) {
         accountant_flash('error', 'Security token expired.');
         accountant_redirect('fee-structure.php');

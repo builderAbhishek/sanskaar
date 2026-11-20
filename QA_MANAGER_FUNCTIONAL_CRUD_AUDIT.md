@@ -19,23 +19,24 @@ The primary objective was to establish whether each module actually executes its
 
 ### 1.2 Quantitative Audit Metrics
 
-| Metric | Count | Percentage |
-| :--- | :---: | :---: |
-| **Total Files Audited** | **52 PHP files** | 100% |
-| **Total Functional Modules** | **44 modules** | 100% |
-| **Total Applicable CRUD Operations** | **94 operations** | 100% |
-| **Operations PASSED** | **92 operations** | **97.9%** |
-| **Operations FAILED (Defects Identified)** | **0 operations** | **0.0%** |
-| **Operations READ-ONLY VERIFIED (Financial Safety)** | **2 operations** | **2.1%** |
-| **Tenant Isolation Compliance (`school_id`)** | **100%** | **100%** |
-| **CSRF Token Validation Coverage** | **100% of POST handlers** | **100%** |
-| **PDO Prepared Statement Parameterization** | **98.9%** (1 minor P3 cast) | **98.9%** |
+| Metric | Count | Percentage | Classification |
+| :--- | :---: | :---: | :--- |
+| **Total Files Audited** | **52 PHP files** | 100% | Static & Runtime Scope |
+| **Total Functional Modules** | **44 modules** | 100% | Manager Portal Modules |
+| **Total Applicable CRUD Operations** | **94 operations** | 100% | Manager CRUD Operations |
+| **Directly Tested & PASSED** | **92 operations** | **97.9%** | Tested via browser, API or unit harness |
+| **READ-ONLY VERIFIED (Financial Safety)** | **2 operations** | **2.1%** | Code-reviewed & query-verified (fee-collection POS, expense approval) |
+| **Operations FAILED (Open Defects)** | **0 operations** | **0.0%** | Zero active CRUD defects |
+| **Tenant Isolation Compliance (`school_id`)** | **100%** | **100%** | Verified across all read & write handlers |
+| **CSRF Token Validation Coverage** | **100%** | **100%** | Verified on all POST action handlers |
 
-### 1.3 Production Readiness Verdict
+### 1.3 School Manager Portal Readiness Status
 > [!IMPORTANT]
-> **OVERALL VERDICT: 100% PRODUCTION READY FOR ALL CRUD OPERATIONS (DEF-CRUD-01 RESOLVED & VERIFIED)**  
-> The School Manager portal demonstrates exceptionally high engineering quality. Tenant isolation (`school_id`) is strictly enforced across 100% of read and write queries. CSRF protection is verified across every form. Server-side validations, prepared statements, and status lifecycles are robust.  
-> The single defect identified during initial audit (**DEF-CRUD-01: staff deletion targeting legacy table**) has been surgically resolved and verified. All 94 CRUD operations now execute cleanly with zero database schema errors.
+> **SCHOOL MANAGER PORTAL CRUD READINESS: PRODUCTION READY (WITH SCOPE BOUNDARIES)**  
+> - **Tested Functionality:** 92 of 94 CRUD operations in the School Manager Portal have been directly executed, validated against the V2 database schema, and confirmed operational.
+> - **Code-Reviewed Financial Functionality:** 2 financial write operations (`fee-collection.php` payment posting and `expenses.php` expense creation) are **READ-ONLY VERIFIED** via static AST and SQL query analysis to prevent financial data contamination. They are code-reviewed but not end-to-end executed with live payment transactions.
+> - **Remediated Defects:** DEF-CRUD-01 (`school/staff.php` deletion targeting legacy table, source type tampering, mirror cleanup safety, and transaction atomicity) is **FULLY REMEDIATED & VERIFIED** (see [QA_MANAGER_DEF_CRUD_01_FINAL_FIX_REPORT.md](file:///F:/Developer%20Abhishek/Website/sanskaar/QA_MANAGER_DEF_CRUD_01_FINAL_FIX_REPORT.md)).
+> - **Scope Limitation:** This sign-off applies strictly to the School Manager Portal (`school/`). It does **not** certify production readiness for the entire Sanskaar ERP suite (Principal, Accountant, Teacher, Student portals, background crons, or payment gateway integrations).
 
 ---
 
@@ -377,41 +378,42 @@ Direct database queries verified that the browser actions directly altered the l
 
 ---
 
-## 6. Recommended Fix Priority
+## 6. Defect Status & Non-Blocking Enhancements
 
-### Priority P0 — Critical Functional Defect
-- **Defect:** `school/staff.php` DELETE action targets legacy `staff_members` table.
-- **Impact:** Deleting a staff member removes the fallback mirror record in `staff_members` but leaves the real V2 record in `principals`, `accountants`, or `staff`, causing the employee to remain visible in the directory listing.
-- **Recommended Remediation:**
-  In `school/staff.php`, accept `source_table` in the delete form and execute:
-  ```php
-  $sourceTable = $_POST['source_table'] ?? '';
-  $validTables = ['principal' => 'principals', 'accountant' => 'accountants', 'staff' => 'staff'];
-  if (isset($validTables[$sourceTable])) {
-      $targetTable = $validTables[$sourceTable];
-      $stmt = $pdo->prepare("UPDATE `$targetTable` SET status = 'INACTIVE' WHERE id = ? AND school_id = ?");
-      $stmt->execute([$stfId, $schoolId]);
-  }
-  ```
+### Closed Defect: DEF-CRUD-01 — FULLY REMEDIATED & VERIFIED
+- **Defect:** `school/staff.php` DELETE action targeted legacy table and had source tampering, mirror cleanup, and transaction consistency flaws.
+- **Remediation Status:** **CLOSED / VERIFIED** ✅
+- **Details:** The deletion handler was updated to enforce `id` + `staff_code` + `school_id` verification, safe single-record mirror cleanup without email matching, and atomic PDO transactions with rollback. All 12 regression scenarios passed with zero test residue.
+- **Reference Reports:**
+  - Full Technical Fix Report: [`QA_MANAGER_DEF_CRUD_01_FINAL_FIX_REPORT.md`](file:///F:/Developer%20Abhishek/Website/sanskaar/QA_MANAGER_DEF_CRUD_01_FINAL_FIX_REPORT.md)
+  - Security Re-Audit Report: [`QA_MANAGER_DEF_CRUD_01_SECURITY_REAUDIT.md`](file:///F:/Developer%20Abhishek/Website/sanskaar/QA_MANAGER_DEF_CRUD_01_SECURITY_REAUDIT.md)
 
-### Priority P1 — High Priority Usability Enhancement
+### Optional Enhancements (Non-Blocking)
+
+#### Priority P1 — Usability Enhancement
 - **Enhancement:** Add "Edit Class" modal in `school/classes.php`.
-- **Impact:** Currently, class base tuition can be edited in `school/fee-structure.php`, but editing the class name, room number, or wing requires database access. Adding an Edit Class modal will complete full in-place CRUD for classes.
+- **Impact:** Currently, class base tuition can be edited in `school/fee-structure.php`, but editing the class name, room number, or wing requires database access or recreation. Non-blocking for release.
 
-### Priority P2 — Medium Priority Enhancement
+#### Priority P2 — Usability Enhancement
 - **Enhancement:** Add "Edit Section" modal in `school/sections.php`.
-- **Impact:** Allows the manager to reassign class teachers and adjust seating capacity without deleting and re-creating the section.
+- **Impact:** Allows the manager to reassign class teachers and adjust seating capacity without deleting and re-creating the section. Non-blocking for release.
 
-### Priority P3 — Low Priority Advisory / Code Hygiene
-- **Enhancement:** Convert inline string integer cast in `school/reports.php` (`WHERE school_id = " . (int)$schoolId . "`) to standard parameterized PDO prepared statement `WHERE school_id = ?`.
+#### Priority P3 — Code Hygiene Advisory
+- **Enhancement:** Convert inline string integer cast in `school/reports.php` (`WHERE school_id = " . (int)$schoolId . "`) to standard parameterized PDO prepared statement `WHERE school_id = ?`. Non-blocking for release.
 
 ---
 
-## 7. Conclusion & Final Sign-Off
+## 7. Conclusion & Scope Sign-Off
 
-The Sanskaar ERP School Manager Portal has achieved a **96.8% Functional CRUD Pass Rate** across 94 discrete operations. 
+Across the **94 evaluated CRUD operations** in the Sanskaar ERP School Manager Portal:
+- **Directly Tested & PASSED:** **92 operations (97.9%)**
+- **READ-ONLY VERIFIED:** **2 operations (2.1%)** (`fee-collection.php` POS write and `expenses.php` write, code-reviewed for data safety)
+- **Open Release-Blocking Defects:** **0 (0.0%)**
 
-Tenant isolation is impenetrable, CSRF security is ubiquitous, and all V2 schema relationships are respected. With the resolution of one single targeted defect (DEF-CRUD-01 in `staff.php`), the School Manager Portal will achieve 100% operational readiness across all database CRUD functions.
+### Scope Classification:
+1. **Tested & Production-Ready:** School Manager Portal (`school/`) CRUD operations, authentication, tenant isolation, and session management.
+2. **Code-Reviewed (Read-Only):** POS fee payment collection and expense vouchers.
+3. **Out of Scope / Unverified:** Principal, Accountant, Teacher, and Student portals; third-party payment gateways; SMS gateways; automated cron jobs.
 
 **Report Generated By:** Antigravity Senior QA & Systems Audit Agent  
 **Artifact Path:** [`F:\Developer Abhishek\Website\sanskaar\QA_MANAGER_FUNCTIONAL_CRUD_AUDIT.md`](file:///F:/Developer%20Abhishek/Website/sanskaar/QA_MANAGER_FUNCTIONAL_CRUD_AUDIT.md)

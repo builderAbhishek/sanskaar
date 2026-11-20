@@ -32,8 +32,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->execute([$phone, $qualification, $expYears, $teacherId, $schoolId]);
 
             try {
-                $stmtLegacy = $pdo->prepare("UPDATE staff_members SET phone = ?, qualification = ?, experience = ? WHERE id = ? AND school_id = ?");
-                $stmtLegacy->execute([$phone, $qualification, $experience, $teacherId, $schoolId]);
+                $cStmt = $pdo->prepare("SELECT employee_code FROM teachers WHERE id = ? AND school_id = ?");
+                $cStmt->execute([$teacherId, $schoolId]);
+                $tCode = $cStmt->fetchColumn();
+                if ($tCode) {
+                    $stmtLegacy = $pdo->prepare("UPDATE staff_members SET phone = ?, qualification = ?, experience = ? WHERE staff_code = ? AND school_id = ? AND role = 'Teacher'");
+                    $stmtLegacy->execute([$phone, $qualification, $experience, $tCode, $schoolId]);
+                }
             } catch (\Throwable $t) {}
 
             teacher_log($pdo, $schoolId, $teacherId, 'Updated faculty profile credentials', 'Profile');
@@ -83,7 +88,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $stmt = $pdo->prepare("
     SELECT id, school_id, employee_code, employee_code as staff_code, name, email, phone, 
            designation, department, qualification, experience_years as experience, 
-           basic_salary as salary, status, photo_path as photo, joining_date, created_at 
+           COALESCE(
+               (SELECT ss.basic_salary FROM staff_salaries ss WHERE ss.school_id = teachers.school_id AND ss.staff_id = teachers.id ORDER BY ss.id DESC LIMIT 1),
+               (SELECT sm.salary FROM staff_members sm WHERE sm.school_id = teachers.school_id AND sm.staff_code = teachers.employee_code LIMIT 1),
+               0.00
+           ) as salary, status, photo_path as photo, joining_date, created_at 
     FROM teachers 
     WHERE id = ? AND school_id = ? 
     LIMIT 1

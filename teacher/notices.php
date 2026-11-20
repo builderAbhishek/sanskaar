@@ -24,11 +24,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
     if (!empty($title)) {
         try {
+            $code = 'NOT-TCH-' . date('Y') . '-' . rand(100, 999);
+            $pubDate = date('d M Y');
             $stmt = $pdo->prepare("
-                INSERT INTO school_documents (school_id, title, category, file_type, file_size, uploaded_by)
-                VALUES (?, ?, ?, 'Notice Circular', '1.2 MB', ?)
+                INSERT INTO school_notices (school_id, notice_code, title, category, audience, published_date, author, content, status)
+                VALUES (?, ?, ?, ?, 'Students & Parents', ?, ?, ?, 'Active')
             ");
-            $stmt->execute([$schoolId, $title, $category, $uploader]);
+            $stmt->execute([$schoolId, $code, $title, $category, $pubDate, $uploader, $title]);
             teacher_log($pdo, $schoolId, $teacherId, "Published academic circular: $title", 'Communication');
             teacher_flash('success', "Notice '$title' published successfully.");
         } catch (\PDOException $e) {
@@ -42,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 }
 
 // Fetch Notices from school_documents
-$stmt = $pdo->prepare("SELECT * FROM school_documents WHERE school_id = ? ORDER BY id DESC");
+$stmt = $pdo->prepare("SELECT * FROM school_notices WHERE school_id = ? ORDER BY id DESC");
 $stmt->execute([$schoolId]);
 $notices = $stmt->fetchAll();
 
@@ -75,7 +77,7 @@ require_once 'includes/topbar.php';
             <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-orange-50 text-[#E8752F] border border-orange-200 uppercase">
               <?php echo htmlspecialchars($n['category']); ?>
             </span>
-            <span class="text-xs text-slate-400 font-mono"><?php echo date('d M Y', strtotime($n['created_at'] ?? 'now')); ?></span>
+            <span class="text-xs text-slate-400 font-mono"><?php echo htmlspecialchars($n['published_date'] ?? date('d M Y', strtotime($n['created_at'] ?? 'now'))); ?></span>
           </div>
           <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">Official Notice</span>
         </div>
@@ -87,7 +89,7 @@ require_once 'includes/topbar.php';
 
         <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
           <div class="text-slate-500">
-            <span>Published by: <strong><?php echo htmlspecialchars($n['uploaded_by']); ?></strong></span>
+            <span>Published by: <strong><?php echo htmlspecialchars($n['author'] ?? ($n['uploaded_by'] ?? 'Faculty')); ?></strong></span>
           </div>
           <button onclick="if(window.Toast) Toast.success('Downloaded', 'Notice circular downloaded')" class="font-bold text-[#E8752F] hover:underline flex items-center gap-1">
             <i data-lucide="download" class="w-3.5 h-3.5"></i>

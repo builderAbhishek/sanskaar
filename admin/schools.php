@@ -4,10 +4,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 require_once 'includes/db.php';
 
-if (!isset($_SESSION['admin_id'])) {
-    header("Location: login.php");
-    exit;
-}
+admin_auth_check();
 
 $activeNav = 'schools';
 $pageTitle = 'Affiliated Schools';

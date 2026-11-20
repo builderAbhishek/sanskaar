@@ -1,7 +1,12 @@
 <?php
-if (!empty($_SESSION['must_change_password']) && basename($_SERVER['PHP_SELF']) !== 'change-password.php' && basename($_SERVER['PHP_SELF']) !== 'logout.php') {
-    header("Location: change-password.php");
-    exit;
+if (!empty($_SESSION['must_change_password'])) {
+    $script = strtolower(basename($_SERVER['PHP_SELF'] ?? ''));
+    $allowed = ['change-password.php', 'onboarding-verify.php', 'logout.php'];
+    if (!in_array($script, $allowed, true)) {
+        $target = (($_SESSION['onboarding_step'] ?? '') === 'verify_profile') ? 'onboarding-verify.php' : 'change-password.php';
+        header("Location: $target");
+        exit;
+    }
 }
 if (!headers_sent()) {
     header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');

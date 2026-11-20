@@ -11,6 +11,8 @@ $breadcrumb = 'Finance';
 
 // Handle POST: Send Sparrow SMS Reminder
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'send_reminder_sms') {
+    enforce_financial_write('Send Fee Reminder SMS');
+
     if (!verify_csrf()) {
         accountant_flash('error', 'Security token expired.');
         accountant_redirect('pending-fees.php');
@@ -64,7 +66,7 @@ $realizationRate = ($totalBilled > 0) ? round(($totalCollected / $totalBilled) *
 
 // Query Defaulters list
 $sql = "
-    SELECT fi.*, s.name as student_name, s.student_code, s.roll_no, s.class_name, s.section_name, s.parent_name, s.parent_phone,
+    SELECT fi.*, s.name as student_name, s.student_code, s.roll_no, s.class_name, s.section_name, COALESCE(s.guardian_name, s.father_name, 'Guardian') as parent_name, s.parent_phone,
            (fi.total_amount + fi.fine - fi.discount - fi.paid_amount) as due_balance
     FROM fee_invoices fi
     JOIN students s ON s.id = fi.student_id

@@ -10,16 +10,25 @@ $activeNav = 'marks-entry';
 $pageTitle = 'Marks Entry Console';
 $breadcrumb = 'Examination';
 
-// Helper to determine Grade and Grade Point
-function compute_neb_grade(float $total): array {
-    if ($total >= 90) return ['grade' => 'A+', 'point' => 4.00];
-    if ($total >= 80) return ['grade' => 'A',  'point' => 3.60];
-    if ($total >= 70) return ['grade' => 'B+', 'point' => 3.20];
-    if ($total >= 60) return ['grade' => 'B',  'point' => 2.80];
-    if ($total >= 50) return ['grade' => 'C+', 'point' => 2.40];
-    if ($total >= 40) return ['grade' => 'C',  'point' => 2.00];
-    if ($total >= 35) return ['grade' => 'D',  'point' => 1.60];
-    return ['grade' => 'NG', 'point' => 0.00];
+// Helper to determine Grade and Grade Point under Nepal CDC / NEB Standards
+function compute_cdc_grade(float $theory, float $practical): array {
+    $total = $theory + $practical;
+    // CDC 2078: minimum 35% in theory (26.25 / 75, minimum 27) and minimum 35% total score
+    if ($theory < 27.0 || $total < 35.0) {
+        return ['grade' => 'NG', 'point' => 0.00, 'label' => 'Non-Graded (Fail)', 'status' => 'NG'];
+    }
+    if ($total >= 90) return ['grade' => 'A+', 'point' => 4.00, 'label' => 'Outstanding', 'status' => 'Pass'];
+    if ($total >= 80) return ['grade' => 'A',  'point' => 3.60, 'label' => 'Excellent', 'status' => 'Pass'];
+    if ($total >= 70) return ['grade' => 'B+', 'point' => 3.20, 'label' => 'Very Good', 'status' => 'Pass'];
+    if ($total >= 60) return ['grade' => 'B',  'point' => 2.80, 'label' => 'Good', 'status' => 'Pass'];
+    if ($total >= 50) return ['grade' => 'C+', 'point' => 2.40, 'label' => 'Satisfactory', 'status' => 'Pass'];
+    if ($total >= 40) return ['grade' => 'C',  'point' => 2.00, 'label' => 'Acceptable', 'status' => 'Pass'];
+    if ($total >= 35) return ['grade' => 'D',  'point' => 1.60, 'label' => 'Basic Pass', 'status' => 'Pass'];
+    return ['grade' => 'NG', 'point' => 0.00, 'label' => 'Non-Graded', 'status' => 'NG'];
+}
+
+function compute_neb_grade(float $theory, float $practical = 0.0): array {
+    return compute_cdc_grade($theory, $practical);
 }
 
 // Fetch Exams, Classes, Subjects
@@ -73,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 $th = min(75.0, max(0.0, (float)$thVal));
                 $pr = min(25.0, max(0.0, (float)($prMarks[$stId] ?? 0.0)));
                 $tot = $th + $pr;
-                $res = compute_neb_grade($tot);
+                $res = compute_cdc_grade($th, $pr);
                 $rem = trim($remarksList[$stId] ?? 'Good performance');
 
                 $insertStmt->execute([
@@ -203,7 +212,7 @@ require_once 'includes/topbar.php';
               $th = $st['theory_marks'] !== null ? (float)$st['theory_marks'] : 65.0;
               $pr = $st['practical_marks'] !== null ? (float)$st['practical_marks'] : 24.0;
               $tot = $th + $pr;
-              $grade = $st['grade'] ?? compute_neb_grade($tot)['grade'];
+              $grade = $st['grade'] ?? compute_cdc_grade($th, $pr)['grade'];
             ?>
               <tr class="hover:bg-slate-50/80 transition-colors">
                 <td class="py-3 px-4 font-mono font-bold text-slate-900">#<?php echo htmlspecialchars($st['roll_no']); ?></td>
@@ -237,7 +246,15 @@ require_once 'includes/topbar.php';
                   <?php echo $tot; ?>
                 </td>
                 <td class="py-3 px-3">
-                  <span class="px-2 py-0.5 rounded font-black text-xs <?php echo in_array($grade, ['A+', 'A']) ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'; ?>">
+                  <span class="px-2 py-0.5 rounded font-black text-xs <?php 
+                    if ($grade === 'NG') {
+                      echo 'bg-rose-50 text-rose-700';
+                    } elseif (in_array($grade, ['A+', 'A'])) {
+                      echo 'bg-emerald-50 text-emerald-700';
+                    } else {
+                      echo 'bg-blue-50 text-blue-700';
+                    }
+                  ?>">
                     <?php echo $grade; ?>
                   </span>
                 </td>

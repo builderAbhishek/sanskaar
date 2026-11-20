@@ -11,6 +11,8 @@ $breadcrumb = 'Accounting';
 
 // Handle POST: Record Expense Voucher
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'record_expense') {
+    enforce_financial_write('Record Operating Expense');
+
     if (!verify_csrf()) {
         accountant_flash('error', 'Security session expired.');
         accountant_redirect('expenses.php');
@@ -32,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             // Insert into school_expenses
             $stmt = $pdo->prepare("
                 INSERT INTO school_expenses (school_id, voucher_no, category, title, amount, payment_method, expense_date, paid_to, approved_by, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Chief Accountant', 'Approved')
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Chief Accountant', 'Pending')
             ");
             $stmt->execute([$schoolId, $voucherNo, $category, $title, $amount, $paymentMethod, $date, $paidTo]);
 
@@ -40,8 +42,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $vchNo = 'VCH-2083-' . rand(1000, 9999);
             $creditAcc = (strpos($paymentMethod, 'Cash') !== false) ? 'Cash Counter Safe' : 'Nabil Bank Operating A/C';
             $vchStmt = $pdo->prepare("
-                INSERT INTO accounting_vouchers (school_id, voucher_no, voucher_type, voucher_date, debit_account, credit_account, amount, narration, prepared_by, status)
-                VALUES (?, ?, 'Payment', ?, ?, ?, ?, ?, ?, 'Approved')
+                INSERT INTO accounting_vouchers (school_id, voucher_no, voucher_type, voucher_date, debit_account, credit_account, amount, narration, prepared_by, approved_by, status)
+                VALUES (?, ?, 'Payment', ?, ?, ?, ?, ?, ?, NULL, 'Pending')
             ");
             $narration = "Operating expense for {$title} paid to {$paidTo} ({$voucherNo})";
             $vchStmt->execute([$schoolId, $vchNo, $date, $category . ' Expense', $creditAcc, $amount, $narration, $_SESSION['staff_name'] ?? 'Chief Accountant']);

@@ -28,8 +28,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $stmt->execute([$name, $email, $phone, $accountantId, $schoolId]);
 
             try {
-                $stmtLegacy = $pdo->prepare("UPDATE staff_members SET name = ?, email = ?, phone = ?, qualification = ? WHERE id = ? AND school_id = ?");
-                $stmtLegacy->execute([$name, $email, $phone, $qualification, $accountantId, $schoolId]);
+                $cStmt = $pdo->prepare("SELECT employee_code FROM accountants WHERE id = ? AND school_id = ?");
+                $cStmt->execute([$accountantId, $schoolId]);
+                $aCode = $cStmt->fetchColumn();
+                if ($aCode) {
+                    $stmtLegacy = $pdo->prepare("UPDATE staff_members SET name = ?, email = ?, phone = ?, qualification = ? WHERE staff_code = ? AND school_id = ? AND role = 'Accountant'");
+                    $stmtLegacy->execute([$name, $email, $phone, $qualification, $aCode, $schoolId]);
+                }
             } catch (\Throwable $t) {}
 
             $_SESSION['staff_name'] = $name;

@@ -11,6 +11,8 @@ $breadcrumb = 'Finance';
 
 // Handle POST: Apply Fine
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'apply_fine') {
+    enforce_financial_write('Apply Late Fine');
+
     if (!verify_csrf()) {
         accountant_flash('error', 'Security session expired.');
         accountant_redirect('fines.php');
@@ -50,6 +52,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
 // Handle Waive Fine
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'waive_fine') {
+    enforce_financial_write('Waive Fine');
+
     if (!verify_csrf()) {
         accountant_flash('error', 'Security session expired.');
         accountant_redirect('fines.php');

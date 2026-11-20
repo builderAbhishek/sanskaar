@@ -86,7 +86,7 @@ $where = ["s.school_id = ?", "s.status = 'Active'"];
 $params = [$schoolId];
 
 if ($search !== '') {
-    $where[] = "(s.parent_name LIKE ? OR s.parent_phone LIKE ? OR s.name LIKE ?)";
+    $where[] = "(COALESCE(s.guardian_name, s.father_name, '') LIKE ? OR s.parent_phone LIKE ? OR s.name LIKE ?)";
     $term = "%$search%";
     $params[] = $term; $params[] = $term; $params[] = $term;
 }
@@ -103,7 +103,7 @@ $parents = [];
 try {
     $stmt = $pdo->prepare("
         SELECT s.id, s.name as student_name, s.roll_no, s.class_name, s.section_name,
-               s.parent_name, s.parent_phone, s.guardian_phone, s.address
+               COALESCE(s.guardian_name, s.father_name, 'Guardian') as parent_name, s.parent_phone, s.guardian_phone, s.address
         FROM students s
         WHERE $whereSql
         ORDER BY s.class_name ASC, s.roll_no ASC

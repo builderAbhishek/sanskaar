@@ -62,23 +62,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $fullAddress = "$house, $ward, $municipality, $province";
             $guardianName = !empty($fatherName) ? $fatherName : (!empty($motherName) ? $motherName : 'Parent/Guardian');
 
+            // Generate secure unique initial student password (DEF-003)
+            $tempPassword = 'Stu!' . bin2hex(random_bytes(3)) . '@' . rand(100, 999);
+            $defaultPass = password_hash($tempPassword, PASSWORD_DEFAULT);
+
             $insertStudent = $pdo->prepare("
                 INSERT INTO students (
-                    school_id, class_id, section_id, student_code, roll_no, neb_symbol_no,
+                    school_id, class_id, section_id, student_code, login_id, roll_no, neb_symbol_no,
                     name, nepali_name, gender, dob_bs, dob_ad, blood_group, class_name, section_name,
-                    parent_name, parent_phone, guardian_phone, email, address, house, transport_route,
+                    father_name, guardian_name, parent_phone, guardian_phone, email, password_hash, must_change_password, address, house, transport_route,
                     admission_date, status, fee_status, gpa, attendance_rate
                 ) VALUES (
-                    ?, ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, 1, ?, ?, ?,
                     ?, 'Active', 'Paid', 3.80, '98.5%'
                 )
             ");
             $insertStudent->execute([
-                $schoolId, $classId, $sectionId, $studentCode, $nextRoll, $nebSymbol,
+                $schoolId, $classId, $sectionId, $studentCode, $studentCode, $nextRoll, $nebSymbol,
                 $name, $nepaliName, $gender, $dobBs, $dobAd, $bloodGroup, $className, $sectionName,
-                $guardianName, $parentPhone, $parentPhone, $email, $fullAddress, $house, $transportRoute,
+                $guardianName, $guardianName, $parentPhone, $parentPhone, $email, $defaultPass, $fullAddress, $house, $transportRoute,
                 date('Y-m-d')
             ]);
             $createdStudentId = $pdo->lastInsertId();
@@ -92,7 +96,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $admStmt->execute([$schoolId, $createdStudentId, $appNo, $name, $className, $parentPhone]);
 
             principal_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Enrolled new student: $name ($studentCode) in $className", 'Admissions');
-            principal_flash('success', "Admission successfully registered! Enrolled $name (Roll #$nextRoll, Code: $studentCode).");
+
+            $_SESSION['new_student_credentials'] = [
+                'name' => $name,
+                'student_code' => $studentCode,
+                'admission_no' => $studentCode,
+                'class' => $className . ' (' . $sectionName . ')',
+                'email' => $email,
+                'initial_password' => $tempPassword
+            ];
+
+            principal_flash('success', "Admission successfully registered! Enrolled $name (Roll #$nextRoll, Code: $studentCode) with initial login credentials.");
             principal_redirect('students.php');
 
         } catch (\PDOException $e) {

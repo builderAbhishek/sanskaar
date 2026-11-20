@@ -91,6 +91,12 @@ $principalNav = [
       [ "id" => "promotions", "label" => "Grade Promotions", "icon" => "trending-up", "href" => "promotions.php" ],
       [ "id" => "certificates", "label" => "Certificate Studio", "icon" => "award", "href" => "certificates.php" ]
     ]
+  ],
+  [
+    "titleKey" => "FINANCIAL OVERSIGHT",
+    "items" => [
+      [ "id" => "financial-approvals", "label" => "Financial Approvals", "icon" => "shield-check", "href" => "financial-approvals.php" ]
+    ]
   ]
 ];
 

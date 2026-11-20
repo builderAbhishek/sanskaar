@@ -4,10 +4,7 @@ if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
 }
 require_once 'includes/db.php';
 
-if (!isset($_SESSION['admin_id'])) {
-    header("Location: login.php");
-    exit;
-}
+admin_auth_check();
 
 $activeNav = 'system-settings';
 $pageTitle = 'Platform Settings';

@@ -11,6 +11,8 @@ $breadcrumb = 'Communication';
 
 // Handle POST: Publish Fee Notice
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'publish_notice') {
+    enforce_financial_write('Publish Fee Notice');
+
     if (!verify_csrf()) {
         accountant_flash('error', 'Security token expired.');
         accountant_redirect('notices.php');

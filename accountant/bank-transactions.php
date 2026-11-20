@@ -11,6 +11,8 @@ $breadcrumb = 'Banking';
 
 // Handle POST: Record Bank Transaction
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'record_bank_txn') {
+    enforce_financial_write('Record Bank Transaction');
+
     if (!verify_csrf()) {
         accountant_flash('error', 'Security token expired.');
         accountant_redirect('bank-transactions.php');

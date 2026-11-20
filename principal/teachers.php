@@ -41,10 +41,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 // Insert into V2 teachers table
                 $stmt = $pdo->prepare("
-                    INSERT INTO teachers (school_id, employee_code, name, login_id, email, password_hash, designation, department, qualification, experience_years, basic_salary, phone, must_change_password, status, joining_date, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'ACTIVE', CURDATE(), NOW())
+                    INSERT INTO teachers (school_id, employee_code, name, login_id, email, password_hash, designation, department, qualification, experience_years, phone, must_change_password, status, joining_date, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'ACTIVE', CURDATE(), NOW())
                 ");
-                $stmt->execute([$schoolId, $staffCode, $name, $email, $email, $hash, $designation, $department, $qualification, $expYears, $salary, $phone]);
+                $stmt->execute([$schoolId, $staffCode, $name, $email, $email, $hash, $designation, $department, $qualification, $expYears, $phone]);
 
                 try {
                     $stmtLegacy = $pdo->prepare("
@@ -115,8 +115,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $upStmt->execute([$hash, $teacherId, $schoolId]);
 
         try {
-            $upStmt2 = $pdo->prepare("UPDATE staff_members SET password_hash = ?, must_change_password = 1 WHERE id = ? AND school_id = ?");
-            $upStmt2->execute([$hash, $teacherId, $schoolId]);
+            $tCode = $targetTeacher['staff_code'] ?? '';
+            if ($tCode !== '') {
+                $upStmt2 = $pdo->prepare("UPDATE staff_members SET password_hash = ?, must_change_password = 1 WHERE staff_code = ? AND school_id = ? AND role = 'Teacher'");
+                $upStmt2->execute([$hash, $tCode, $schoolId]);
+            }
         } catch (\Throwable $t) {}
 
         principal_log($pdo, $schoolId, (int)($_SESSION['principal_id'] ?? ($_SESSION['staff_id'] ?? 1)), "Principal reset credentials for Teacher {$targetTeacher['name']} ({$targetTeacher['staff_code']})", 'Security');
@@ -134,11 +137,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'delete') {
         $id = (int)($_POST['id'] ?? 0);
         if ($id > 0) {
+            $cStmt = $pdo->prepare("SELECT employee_code FROM teachers WHERE id = ? AND school_id = ?");
+            $cStmt->execute([$id, $schoolId]);
+            $tCode = $cStmt->fetchColumn();
+
             $stmt = $pdo->prepare("UPDATE teachers SET status = 'INACTIVE' WHERE id = ? AND school_id = ?");
             $stmt->execute([$id, $schoolId]);
             try {
-                $stmt2 = $pdo->prepare("UPDATE staff_members SET status = 'Inactive' WHERE id = ? AND school_id = ?");
-                $stmt2->execute([$id, $schoolId]);
+                if ($tCode) {
+                    $stmt2 = $pdo->prepare("UPDATE staff_members SET status = 'Inactive' WHERE staff_code = ? AND school_id = ? AND role = 'Teacher'");
+                    $stmt2->execute([$tCode, $schoolId]);
+                }
             } catch (\Throwable $t) {}
             principal_log($pdo, $schoolId, (int)($_SESSION['principal_id'] ?? ($_SESSION['staff_id'] ?? 1)), "Deactivated faculty ID #$id", 'People');
             principal_flash('success', "Faculty member marked inactive.");

@@ -13,6 +13,8 @@ $selectedBankId = (int)($_GET['bank_id'] ?? 1);
 
 // Handle POST: Reconcile item
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'toggle_reconcile') {
+    enforce_financial_write('Bank Reconciliation');
+
     if (!verify_csrf()) {
         accountant_flash('error', 'Security token expired.');
         accountant_redirect('bank-reconciliation.php?bank_id=' . $selectedBankId);

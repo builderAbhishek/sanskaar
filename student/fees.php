@@ -5,49 +5,10 @@ $student = student_auth_check();
 $school_id = (int)$student['school_id'];
 $student_id = (int)$student['id'];
 
-// Handle simulated online payment
+// Online payment handler: Client-side simulated payment is strictly disabled for financial integrity.
+// Direct gateway integration with server-to-server webhook verification is required before live activation.
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'pay_fee') {
-    if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
-        set_flash_message('Security token expired. Please try again.', 'error');
-        header('Location: fees.php');
-        exit;
-    }
-
-    $invoice_id = (int)($_POST['invoice_id'] ?? 0);
-    $payment_method = trim($_POST['gateway'] ?? 'eSewa');
-    $pay_amount = floatval($_POST['amount'] ?? 0);
-
-    if ($invoice_id > 0 && $pay_amount > 0) {
-        try {
-            // Verify invoice belongs to this student
-            $stmt = $pdo->prepare("SELECT * FROM fee_invoices WHERE id = ? AND student_id = ? AND school_id = ?");
-            $stmt->execute([$invoice_id, $student_id, $school_id]);
-            $inv = $stmt->fetch(PDO::FETCH_ASSOC);
-
-            if ($inv) {
-                $receipt_no = 'REC-2083-' . rand(1000, 9999);
-                $update_stmt = $pdo->prepare("
-                    UPDATE fee_invoices 
-                    SET paid_amount = total_amount,
-                        status = 'Paid',
-                        payment_method = ?,
-                        paid_date = NOW(),
-                        receipt_no = ?
-                    WHERE id = ? AND student_id = ? AND school_id = ?
-                ");
-                $update_stmt->execute([$payment_method, $receipt_no, $invoice_id, $student_id, $school_id]);
-
-                log_student_audit($pdo, $school_id, $student_id, 'fee_payment', "Paid NPR {$pay_amount} for Invoice {$inv['invoice_no']} via {$payment_method}. Receipt: {$receipt_no}");
-                set_flash_message("Payment of NPR " . number_format($pay_amount) . " received successfully! Receipt #{$receipt_no} generated.", 'success');
-            } else {
-                set_flash_message('Invalid invoice specified.', 'error');
-            }
-        } catch (Exception $e) {
-            set_flash_message('Payment failed: ' . $e->getMessage(), 'error');
-        }
-    } else {
-        set_flash_message('Please select an active invoice and amount.', 'error');
-    }
+    set_flash_message('Online payment is currently unavailable. Please visit the school accounts counter or pay via bank transfer.', 'warning');
     header('Location: fees.php');
     exit;
 }
@@ -332,25 +293,20 @@ require_once __DIR__ . '/includes/topbar.php';
   </div>
 </div>
 
-<!-- Online Payment Gateway Simulator Modal -->
+<!-- Online Payment Notice Modal -->
 <div id="paymentModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
   <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
     <div class="p-5 border-b border-slate-100 flex items-center justify-between">
       <div>
-        <h3 class="font-bold text-slate-900">Instant Online Fee Payment</h3>
-        <p class="text-xs text-slate-500 mt-0.5">Nepal Digital Payment Gateway Integration</p>
+        <h3 class="font-bold text-slate-900">Online Fee Payment</h3>
+        <p class="text-xs text-slate-500 mt-0.5">Institutional Banking Notice</p>
       </div>
       <button onclick="closePaymentModal()" class="text-slate-400 hover:text-slate-600">
         <i data-lucide="x" class="w-5 h-5"></i>
       </button>
     </div>
     
-    <form method="POST" action="fees.php" class="p-5 space-y-4">
-      <input type="hidden" name="action" value="pay_fee">
-      <input type="hidden" name="csrf_token" value="<?= $csrf_token ?>">
-      <input type="hidden" id="modal_invoice_id" name="invoice_id" value="">
-      <input type="hidden" id="modal_amount_input" name="amount" value="">
-
+    <div class="p-5 space-y-4">
       <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
         <div class="flex items-center justify-between text-xs text-slate-500">
           <span>Invoice Reference:</span>
@@ -362,40 +318,25 @@ require_once __DIR__ . '/includes/topbar.php';
         </div>
       </div>
 
-      <div>
-        <label class="block text-xs font-bold text-slate-700 uppercase mb-2">Choose Payment Gateway</label>
-        <div class="grid grid-cols-3 gap-2.5">
-          <label class="border border-slate-200 rounded-xl p-3 flex flex-col items-center gap-1.5 cursor-pointer hover:border-[#60bb46] transition-all has-[:checked]:border-[#60bb46] has-[:checked]:bg-emerald-50/50">
-            <input type="radio" name="gateway" value="eSewa" checked class="sr-only">
-            <div class="w-8 h-8 rounded-full bg-[#60bb46] text-white flex items-center justify-center font-bold text-xs">eS</div>
-            <span class="text-xs font-bold text-slate-800">eSewa</span>
-          </label>
-          <label class="border border-slate-200 rounded-xl p-3 flex flex-col items-center gap-1.5 cursor-pointer hover:border-[#5d2e8e] transition-all has-[:checked]:border-[#5d2e8e] has-[:checked]:bg-purple-50/50">
-            <input type="radio" name="gateway" value="Khalti" class="sr-only">
-            <div class="w-8 h-8 rounded-full bg-[#5d2e8e] text-white flex items-center justify-center font-bold text-xs">Kh</div>
-            <span class="text-xs font-bold text-slate-800">Khalti</span>
-          </label>
-          <label class="border border-slate-200 rounded-xl p-3 flex flex-col items-center gap-1.5 cursor-pointer hover:border-blue-600 transition-all has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50/50">
-            <input type="radio" name="gateway" value="ConnectIPS" class="sr-only">
-            <div class="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-xs">IPS</div>
-            <span class="text-xs font-bold text-slate-800">ConnectIPS</span>
-          </label>
+      <div class="p-4 bg-amber-50 rounded-xl border border-amber-200/80 text-xs text-amber-900 space-y-2">
+        <div class="flex items-center gap-2 font-bold text-amber-800">
+          <i data-lucide="info" class="w-4 h-4 text-amber-600 shrink-0"></i>
+          <span>Online payment currently unavailable</span>
         </div>
+        <p class="text-[11px] leading-relaxed text-amber-700">
+          Digital payment gateway integration (eSewa / Khalti / ConnectIPS) is undergoing institutional verification. Self-service client payment has been deactivated for financial safety.
+        </p>
+        <p class="text-[11px] font-semibold text-amber-800 pt-1">
+          To pay this invoice, please visit the School Bursar & Accounts Department or deposit directly into the School Bank Account and submit your voucher.
+        </p>
       </div>
 
-      <div class="p-3 bg-amber-50 rounded-xl border border-amber-200/60 text-[11px] text-amber-800 flex items-start gap-2">
-        <i data-lucide="shield-check" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
-        <span>256-bit SSL secured transaction. Digital fee receipt will be generated instantly and emailed to student registered address.</span>
-      </div>
-
-      <div class="pt-2 flex items-center justify-end gap-3">
-        <button type="button" onclick="closePaymentModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Cancel</button>
-        <button type="submit" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-2">
-          <i data-lucide="lock" class="w-3.5 h-3.5"></i>
-          <span>Authorize Payment</span>
+      <div class="pt-2 flex items-center justify-end">
+        <button type="button" onclick="closePaymentModal()" class="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-colors">
+          Understood / Close
         </button>
       </div>
-    </form>
+    </div>
   </div>
 </div>
 

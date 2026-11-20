@@ -25,7 +25,7 @@ if (!defined('SANSKAAR_AUTH_SERVICE_LOADED')) {
         switch ($role) {
             case 'Platform_Admin':
                 $stmt = $pdo->prepare("
-                    SELECT id, name, login_id, email, password_hash, must_change_password, role, status
+                    SELECT id, name, login_id, email, password_hash, must_change_password, password_changed_at, role, status
                     FROM admin
                     WHERE (LOWER(email) = LOWER(?) OR LOWER(login_id) = LOWER(?) OR LOWER(name) = LOWER(?))
                       AND (role = 'Platform_Admin' OR role = 'Super Admin' OR role = 'SaaS Super Admin')
@@ -44,7 +44,7 @@ if (!defined('SANSKAAR_AUTH_SERVICE_LOADED')) {
                 if (empty($schoolCode)) return false;
                 $stmt = $pdo->prepare("
                     SELECT m.id, m.school_id, m.employee_code, m.name, m.login_id, m.email, m.phone,
-                           m.designation, m.password_hash, m.must_change_password, m.status,
+                           m.designation, m.password_hash, m.must_change_password, m.password_changed_at, m.status,
                            s.school_code, s.name as school_name, s.status as school_status
                     FROM managers m
                     JOIN schools s ON s.id = m.school_id
@@ -66,7 +66,7 @@ if (!defined('SANSKAAR_AUTH_SERVICE_LOADED')) {
                 if (empty($schoolCode)) return false;
                 $stmt = $pdo->prepare("
                     SELECT p.id, p.school_id, p.employee_code, p.name, p.login_id, p.email, p.phone,
-                           p.designation, p.password_hash, p.must_change_password, p.status,
+                           p.designation, p.password_hash, p.must_change_password, p.password_changed_at, p.status,
                            s.school_code, s.name as school_name, s.status as school_status
                     FROM principals p
                     JOIN schools s ON s.id = p.school_id
@@ -88,7 +88,7 @@ if (!defined('SANSKAAR_AUTH_SERVICE_LOADED')) {
                 if (empty($schoolCode)) return false;
                 $stmt = $pdo->prepare("
                     SELECT t.id, t.school_id, t.employee_code, t.name, t.login_id, t.email, t.phone,
-                           t.designation, t.department, t.qualification, t.password_hash, t.must_change_password, t.status,
+                           t.designation, t.department, t.qualification, t.password_hash, t.must_change_password, t.password_changed_at, t.status,
                            s.school_code, s.name as school_name, s.status as school_status
                     FROM teachers t
                     JOIN schools s ON s.id = t.school_id
@@ -110,7 +110,7 @@ if (!defined('SANSKAAR_AUTH_SERVICE_LOADED')) {
                 if (empty($schoolCode)) return false;
                 $stmt = $pdo->prepare("
                     SELECT a.id, a.school_id, a.employee_code, a.name, a.login_id, a.email, a.phone,
-                           a.designation, a.password_hash, a.must_change_password, a.status,
+                           a.designation, a.password_hash, a.must_change_password, a.password_changed_at, a.status,
                            s.school_code, s.name as school_name, s.status as school_status
                     FROM accountants a
                     JOIN schools s ON s.id = a.school_id
@@ -133,7 +133,7 @@ if (!defined('SANSKAAR_AUTH_SERVICE_LOADED')) {
                 $stmt = $pdo->prepare("
                     SELECT st.id, st.school_id, st.student_code, st.roll_no, st.name, st.login_id, st.email,
                            st.class_id, st.section_id, st.class_name, st.section_name, st.admission_no,
-                           st.photo, st.photo_path, st.password_hash, st.must_change_password, st.status,
+                           st.photo, st.photo_path, st.password_hash, st.must_change_password, st.password_changed_at, st.status,
                            s.school_code, s.name as school_name, s.status as school_status
                     FROM students st
                     JOIN schools s ON s.id = st.school_id
@@ -239,6 +239,18 @@ if (!defined('SANSKAAR_AUTH_SERVICE_LOADED')) {
                 $_SESSION['must_change_password'] = (int)($user['must_change_password'] ?? 0);
                 break;
         }
+
+        if (!empty($_SESSION['must_change_password'])) {
+            $_SESSION['onboarding_role'] = $role;
+            if (!empty($user['password_changed_at'])) {
+                $_SESSION['onboarding_step'] = 'verify_profile';
+            } else {
+                $_SESSION['onboarding_step'] = 'password_setup';
+            }
+        } else {
+            unset($_SESSION['onboarding_step']);
+            unset($_SESSION['onboarding_role']);
+        }
     }
 
     /**
@@ -257,24 +269,40 @@ if (!defined('SANSKAAR_AUTH_SERVICE_LOADED')) {
             case 'School_Manager':
                 $stmt = $pdo->prepare("UPDATE managers SET password_hash = ?, must_change_password = 0, password_changed_at = NOW(), updated_at = NOW() WHERE id = ? AND school_id = ?");
                 $result = $stmt->execute([$hash, $userId, $schoolId]);
+                try {
+                    $stmtLegacy = $pdo->prepare("UPDATE staff_members SET password_hash = ?, must_change_password = 0 WHERE id = ? AND school_id = ?");
+                    $stmtLegacy->execute([$hash, $userId, $schoolId]);
+                } catch (\Throwable $t) {}
                 if ($result) $_SESSION['must_change_password'] = 0;
                 return $result;
 
             case 'Principal':
                 $stmt = $pdo->prepare("UPDATE principals SET password_hash = ?, must_change_password = 0, password_changed_at = NOW(), updated_at = NOW() WHERE id = ? AND school_id = ?");
                 $result = $stmt->execute([$hash, $userId, $schoolId]);
+                try {
+                    $stmtLegacy = $pdo->prepare("UPDATE staff_members SET password_hash = ?, must_change_password = 0 WHERE id = ? AND school_id = ?");
+                    $stmtLegacy->execute([$hash, $userId, $schoolId]);
+                } catch (\Throwable $t) {}
                 if ($result) $_SESSION['must_change_password'] = 0;
                 return $result;
 
             case 'Teacher':
                 $stmt = $pdo->prepare("UPDATE teachers SET password_hash = ?, must_change_password = 0, password_changed_at = NOW(), updated_at = NOW() WHERE id = ? AND school_id = ?");
                 $result = $stmt->execute([$hash, $userId, $schoolId]);
+                try {
+                    $stmtLegacy = $pdo->prepare("UPDATE staff_members SET password_hash = ?, must_change_password = 0 WHERE id = ? AND school_id = ?");
+                    $stmtLegacy->execute([$hash, $userId, $schoolId]);
+                } catch (\Throwable $t) {}
                 if ($result) $_SESSION['must_change_password'] = 0;
                 return $result;
 
             case 'Accountant':
                 $stmt = $pdo->prepare("UPDATE accountants SET password_hash = ?, must_change_password = 0, password_changed_at = NOW(), updated_at = NOW() WHERE id = ? AND school_id = ?");
                 $result = $stmt->execute([$hash, $userId, $schoolId]);
+                try {
+                    $stmtLegacy = $pdo->prepare("UPDATE staff_members SET password_hash = ?, must_change_password = 0 WHERE id = ? AND school_id = ?");
+                    $stmtLegacy->execute([$hash, $userId, $schoolId]);
+                } catch (\Throwable $t) {}
                 if ($result) $_SESSION['must_change_password'] = 0;
                 return $result;
 
@@ -287,6 +315,135 @@ if (!defined('SANSKAAR_AUTH_SERVICE_LOADED')) {
             default:
                 return false;
         }
+    }
+
+    /**
+     * Updates password hash and records password_changed_at during the Onboarding Step,
+     * maintaining must_change_password = 1 until profile verification is completed.
+     */
+    function sanskaar_v2_step_password_update(PDO $pdo, string $role, int $userId, ?int $schoolId, string $newPassword): bool {
+        $hash = password_hash($newPassword, PASSWORD_DEFAULT);
+
+        switch ($role) {
+            case 'Platform_Admin':
+                $stmt = $pdo->prepare("UPDATE admin SET password_hash = ?, password_changed_at = NOW(), updated_at = NOW() WHERE id = ?");
+                $result = $stmt->execute([$hash, $userId]);
+                if ($result) $_SESSION['onboarding_step'] = 'verify_profile';
+                return $result;
+
+            case 'School_Manager':
+                $stmt = $pdo->prepare("UPDATE managers SET password_hash = ?, password_changed_at = NOW(), updated_at = NOW() WHERE id = ? AND school_id = ?");
+                $result = $stmt->execute([$hash, $userId, $schoolId]);
+                try {
+                    $stmtLegacy = $pdo->prepare("UPDATE staff_members SET password_hash = ? WHERE id = ? AND school_id = ?");
+                    $stmtLegacy->execute([$hash, $userId, $schoolId]);
+                } catch (\Throwable $t) {}
+                if ($result) $_SESSION['onboarding_step'] = 'verify_profile';
+                return $result;
+
+            case 'Principal':
+                $stmt = $pdo->prepare("UPDATE principals SET password_hash = ?, password_changed_at = NOW(), updated_at = NOW() WHERE id = ? AND school_id = ?");
+                $result = $stmt->execute([$hash, $userId, $schoolId]);
+                try {
+                    $stmtLegacy = $pdo->prepare("UPDATE staff_members SET password_hash = ? WHERE id = ? AND school_id = ?");
+                    $stmtLegacy->execute([$hash, $userId, $schoolId]);
+                } catch (\Throwable $t) {}
+                if ($result) $_SESSION['onboarding_step'] = 'verify_profile';
+                return $result;
+
+            case 'Teacher':
+                $stmt = $pdo->prepare("UPDATE teachers SET password_hash = ?, password_changed_at = NOW(), updated_at = NOW() WHERE id = ? AND school_id = ?");
+                $result = $stmt->execute([$hash, $userId, $schoolId]);
+                try {
+                    $stmtLegacy = $pdo->prepare("UPDATE staff_members SET password_hash = ? WHERE id = ? AND school_id = ?");
+                    $stmtLegacy->execute([$hash, $userId, $schoolId]);
+                } catch (\Throwable $t) {}
+                if ($result) $_SESSION['onboarding_step'] = 'verify_profile';
+                return $result;
+
+            case 'Accountant':
+                $stmt = $pdo->prepare("UPDATE accountants SET password_hash = ?, password_changed_at = NOW(), updated_at = NOW() WHERE id = ? AND school_id = ?");
+                $result = $stmt->execute([$hash, $userId, $schoolId]);
+                try {
+                    $stmtLegacy = $pdo->prepare("UPDATE staff_members SET password_hash = ? WHERE id = ? AND school_id = ?");
+                    $stmtLegacy->execute([$hash, $userId, $schoolId]);
+                } catch (\Throwable $t) {}
+                if ($result) $_SESSION['onboarding_step'] = 'verify_profile';
+                return $result;
+
+            case 'Student':
+                $stmt = $pdo->prepare("UPDATE students SET password_hash = ?, password_changed_at = NOW(), updated_at = NOW() WHERE id = ? AND school_id = ?");
+                $result = $stmt->execute([$hash, $userId, $schoolId]);
+                if ($result) $_SESSION['onboarding_step'] = 'verify_profile';
+                return $result;
+
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * Finalizes onboarding by clearing must_change_password and clearing onboarding session state.
+     */
+    function sanskaar_v2_complete_onboarding(PDO $pdo, string $role, int $userId, ?int $schoolId): bool {
+        switch ($role) {
+            case 'Platform_Admin':
+                $stmt = $pdo->prepare("UPDATE admin SET must_change_password = 0, updated_at = NOW() WHERE id = ?");
+                $result = $stmt->execute([$userId]);
+                break;
+
+            case 'School_Manager':
+                $stmt = $pdo->prepare("UPDATE managers SET must_change_password = 0, updated_at = NOW() WHERE id = ? AND school_id = ?");
+                $result = $stmt->execute([$userId, $schoolId]);
+                try {
+                    $stmtLegacy = $pdo->prepare("UPDATE staff_members SET must_change_password = 0 WHERE id = ? AND school_id = ?");
+                    $stmtLegacy->execute([$userId, $schoolId]);
+                } catch (\Throwable $t) {}
+                break;
+
+            case 'Principal':
+                $stmt = $pdo->prepare("UPDATE principals SET must_change_password = 0, updated_at = NOW() WHERE id = ? AND school_id = ?");
+                $result = $stmt->execute([$userId, $schoolId]);
+                try {
+                    $stmtLegacy = $pdo->prepare("UPDATE staff_members SET must_change_password = 0 WHERE id = ? AND school_id = ?");
+                    $stmtLegacy->execute([$userId, $schoolId]);
+                } catch (\Throwable $t) {}
+                break;
+
+            case 'Teacher':
+                $stmt = $pdo->prepare("UPDATE teachers SET must_change_password = 0, updated_at = NOW() WHERE id = ? AND school_id = ?");
+                $result = $stmt->execute([$userId, $schoolId]);
+                try {
+                    $stmtLegacy = $pdo->prepare("UPDATE staff_members SET must_change_password = 0 WHERE id = ? AND school_id = ?");
+                    $stmtLegacy->execute([$userId, $schoolId]);
+                } catch (\Throwable $t) {}
+                break;
+
+            case 'Accountant':
+                $stmt = $pdo->prepare("UPDATE accountants SET must_change_password = 0, updated_at = NOW() WHERE id = ? AND school_id = ?");
+                $result = $stmt->execute([$userId, $schoolId]);
+                try {
+                    $stmtLegacy = $pdo->prepare("UPDATE staff_members SET must_change_password = 0 WHERE id = ? AND school_id = ?");
+                    $stmtLegacy->execute([$userId, $schoolId]);
+                } catch (\Throwable $t) {}
+                break;
+
+            case 'Student':
+                $stmt = $pdo->prepare("UPDATE students SET must_change_password = 0, updated_at = NOW() WHERE id = ? AND school_id = ?");
+                $result = $stmt->execute([$userId, $schoolId]);
+                break;
+
+            default:
+                $result = false;
+        }
+
+        if ($result) {
+            $_SESSION['must_change_password'] = 0;
+            unset($_SESSION['onboarding_step']);
+            session_regenerate_id(true);
+        }
+
+        return $result;
     }
 
     /**

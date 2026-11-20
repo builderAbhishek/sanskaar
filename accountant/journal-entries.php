@@ -11,6 +11,8 @@ $breadcrumb = 'Accounting';
 
 // Handle POST: Create Journal Entry
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'create_journal') {
+    enforce_financial_write('Create Journal Entry');
+
     if (!verify_csrf()) {
         accountant_flash('error', 'Security token expired.');
         accountant_redirect('journal-entries.php');
@@ -26,13 +28,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         try {
             $voucherNo = 'JRN-2083-' . rand(1000, 9999);
             $stmt = $pdo->prepare("
-                INSERT INTO accounting_vouchers (school_id, voucher_no, voucher_type, voucher_date, debit_account, credit_account, amount, narration, prepared_by, status)
-                VALUES (?, ?, 'Journal', ?, ?, ?, ?, ?, ?, 'Approved')
+                INSERT INTO accounting_vouchers (school_id, voucher_no, voucher_type, voucher_date, debit_account, credit_account, amount, narration, prepared_by, approved_by, status)
+                VALUES (?, ?, 'Journal', ?, ?, ?, ?, ?, ?, NULL, 'Pending')
             ");
             $stmt->execute([$schoolId, $voucherNo, $journalDate, $debitAccount, $creditAccount, $amount, $narration, $_SESSION['staff_name'] ?? 'Chief Accountant']);
 
-            accountant_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Recorded Journal Entry of NPR {$amount} ({$voucherNo})", 'Accounting', 'SUCCESS');
-            accountant_flash('success', "Journal entry #{$voucherNo} successfully posted.");
+            accountant_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Drafted Journal Entry of NPR {$amount} ({$voucherNo}) - Pending Approval", 'Accounting', 'SUCCESS');
+            accountant_flash('success', "Journal entry #{$voucherNo} successfully created and submitted for Principal authorization.");
         } catch (\Exception $e) {
             accountant_flash('error', 'Database Error: ' . $e->getMessage());
         }

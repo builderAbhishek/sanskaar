@@ -12,7 +12,7 @@ $breadcrumb = 'Finance';
 // Fetch active students for POS selection
 $students = [];
 try {
-    $stmt = $pdo->prepare("SELECT id, name, student_code, roll_no, class_name, section_name, parent_name, parent_phone, neb_symbol_no FROM students WHERE school_id = ? AND status = 'Active' ORDER BY class_name ASC, roll_no ASC");
+    $stmt = $pdo->prepare("SELECT id, name, student_code, roll_no, class_name, section_name, COALESCE(guardian_name, father_name, 'Parent') as parent_name, parent_phone, neb_symbol_no FROM students WHERE school_id = ? AND status = 'Active' ORDER BY class_name ASC, roll_no ASC");
     $stmt->execute([$schoolId]);
     $students = $stmt->fetchAll();
 } catch (\Exception $e) {}
@@ -33,6 +33,8 @@ if (!$currentStudent && !empty($students)) {
 
 // Handle POST: Confirm and Record Payment
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'collect_fee') {
+    enforce_financial_write('Collect Student Fee');
+
     if (!verify_csrf()) {
         accountant_flash('error', 'Security session expired. Please retry.');
         accountant_redirect('fee-collection.php?student_id=' . $selectedStudentId);

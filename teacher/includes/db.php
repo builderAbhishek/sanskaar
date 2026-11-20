@@ -205,9 +205,23 @@ function teacher_auth_check(): void {
         exit;
     }
 
-    if (!empty($_SESSION['must_change_password']) && basename($_SERVER['PHP_SELF']) !== 'change-password.php' && basename($_SERVER['PHP_SELF']) !== 'logout.php') {
-        header("Location: change-password.php");
-        exit;
+    if (!empty($_SESSION['must_change_password'])) {
+        $currentScript = strtolower(basename($_SERVER['PHP_SELF'] ?? ''));
+        if ($currentScript === 'logout.php') {
+            return;
+        }
+        $pendingStep = $_SESSION['onboarding_step'] ?? 'password_setup';
+        if ($pendingStep === 'password_setup') {
+            if ($currentScript !== 'change-password.php') {
+                header("Location: change-password.php");
+                exit;
+            }
+        } else {
+            if ($currentScript !== 'onboarding-verify.php' && $currentScript !== 'change-password.php') {
+                header("Location: onboarding-verify.php");
+                exit;
+            }
+        }
     }
 }
 

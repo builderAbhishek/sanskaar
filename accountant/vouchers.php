@@ -11,6 +11,8 @@ $breadcrumb = 'Accounting';
 
 // Handle POST: Create Voucher
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'create_voucher') {
+    enforce_financial_write('Create Voucher');
+
     if (!verify_csrf()) {
         accountant_flash('error', 'Security token expired.');
         accountant_redirect('vouchers.php');
@@ -29,13 +31,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $voucherNo = $prefix . '-2083-' . rand(1000, 9999);
 
             $stmt = $pdo->prepare("
-                INSERT INTO accounting_vouchers (school_id, voucher_no, voucher_type, voucher_date, debit_account, credit_account, amount, narration, prepared_by, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Approved')
+                INSERT INTO accounting_vouchers (school_id, voucher_no, voucher_type, voucher_date, debit_account, credit_account, amount, narration, prepared_by, approved_by, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'Pending')
             ");
             $stmt->execute([$schoolId, $voucherNo, $vchType, $vchDate, $debitAcc, $creditAcc, $amount, $narration, $_SESSION['staff_name'] ?? 'Chief Accountant']);
 
-            accountant_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Issued {$vchType} Voucher {$voucherNo} for NPR {$amount}", 'Accounting', 'SUCCESS');
-            accountant_flash('success', "Voucher #{$voucherNo} successfully created and registered.");
+            accountant_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Drafted {$vchType} Voucher {$voucherNo} for NPR {$amount} (Pending Principal Approval)", 'Accounting', 'SUCCESS');
+            accountant_flash('success', "Voucher #{$voucherNo} successfully created and submitted for Principal authorization.");
         } catch (\Exception $e) {
             accountant_flash('error', 'Database Error: ' . $e->getMessage());
         }
@@ -116,10 +118,17 @@ require_once 'includes/sidebar.php';
           <p class="text-xs text-slate-500 mt-1">Kathmandu Valley Secondary School • Payment, Receipt, Journal & Contra Vouchers</p>
         </div>
         <div class="flex items-center gap-2">
+          <?php if (accountant_can_write()): ?>
           <button onclick="document.getElementById('modal-create-voucher').classList.remove('hidden')" class="px-3.5 py-2 text-xs font-bold bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-colors shadow-sm flex items-center gap-1.5">
             <i data-lucide="plus-circle" class="w-4 h-4"></i>
             <span>Create New Voucher</span>
           </button>
+          <?php else: ?>
+          <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold">
+            <i data-lucide="shield" class="w-4 h-4"></i>
+            <span>Read-Only Financial Oversight</span>
+          </span>
+          <?php endif; ?>
         </div>
       </div>
 
@@ -237,8 +246,12 @@ require_once 'includes/sidebar.php';
                       <?php echo htmlspecialchars($v['narration']); ?>
                     </td>
                     <td class="py-3 px-3 font-sans">
-                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                        <?php echo htmlspecialchars($v['status']); ?>
+                      <?php 
+                        $st = $v['status'] ?? 'Pending';
+                        $sb = ($st === 'Approved') ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : (($st === 'Rejected') ? 'bg-rose-100 text-rose-800 border-rose-200' : 'bg-amber-100 text-amber-800 border-amber-200');
+                      ?>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border <?php echo $sb; ?>">
+                        <?php echo htmlspecialchars($st); ?>
                       </span>
                     </td>
                   </tr>

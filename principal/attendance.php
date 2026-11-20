@@ -56,6 +56,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         principal_redirect("attendance.php?class_id=$classId&date=$attDate");
+    } elseif ($action === 'review_student_leave') {
+        $appId = (int)($_POST['application_id'] ?? 0);
+        $newStatus = in_array($_POST['status'] ?? '', ['Approved', 'Rejected']) ? $_POST['status'] : 'Approved';
+        $reviewer = $_SESSION['staff_name'] ?? 'Principal Office';
+        if ($appId > 0) {
+            $stmt = $pdo->prepare("UPDATE student_leave_applications SET status = ?, reviewed_by = ? WHERE id = ? AND school_id = ?");
+            $stmt->execute([$newStatus, $reviewer, $appId, $schoolId]);
+            principal_log($pdo, $schoolId, (int)($_SESSION['staff_id'] ?? 1), "Reviewed student leave #$appId as $newStatus", 'Attendance');
+            principal_flash('success', "Student leave application marked as $newStatus.");
+        }
+        principal_redirect("attendance.php");
+    } elseif ($action === 'review_staff_leave') {
+        $appId = (int)($_POST['application_id'] ?? 0);
+        $newStatus = in_array($_POST['status'] ?? '', ['Approved', 'Rejected']) ? $_POST['status'] : 'Approved';
+        $reviewer = $_SESSION['staff_name'] ?? 'Principal Office';
+        if ($appId > 0) {
+            $stmt = $pdo->prepare("UPDATE staff_leave_applications SET status = ?, approved_by = ? WHERE id = ? AND school_id = ?");
+            $stmt->execute([$newStatus, $reviewer, $appId, $schoolId]);
+            principal_log($pdo, $schoolId, (int)($_SESSION['staff_id'] ?? 1), "Reviewed faculty leave #$appId as $newStatus", 'Attendance');
+            principal_flash('success', "Faculty leave application marked as $newStatus.");
+        }
+        principal_redirect("attendance.php");
     }
 }
 
@@ -87,6 +109,37 @@ $absentCount = 0;
 foreach ($students as $s) {
     if ($s['current_status'] === 'Present' || $s['current_status'] === 'Late') $presentCount++;
     if ($s['current_status'] === 'Absent') $absentCount++;
+}
+
+// Fetch Leave Applications for Management Review
+$pendingStudentLeaves = [];
+try {
+    $stmt = $pdo->prepare("
+        SELECT sla.*, s.name as student_name, s.admission_no, s.class_name
+        FROM student_leave_applications sla
+        JOIN students s ON sla.student_id = s.id AND sla.school_id = s.school_id
+        WHERE sla.school_id = ?
+        ORDER BY sla.id DESC LIMIT 20
+    ");
+    $stmt->execute([$schoolId]);
+    $pendingStudentLeaves = $stmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (\Throwable $t) {
+    $pendingStudentLeaves = [];
+}
+
+$pendingStaffLeaves = [];
+try {
+    $stmt = $pdo->prepare("
+        SELECT sla.*, t.name as staff_name, t.employee_code
+        FROM staff_leave_applications sla
+        JOIN teachers t ON sla.staff_id = t.id AND sla.school_id = t.school_id
+        WHERE sla.school_id = ?
+        ORDER BY sla.id DESC LIMIT 20
+    ");
+    $stmt->execute([$schoolId]);
+    $pendingStaffLeaves = $stmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (\Throwable $t) {
+    $pendingStaffLeaves = [];
 }
 
 require_once 'includes/header.php';
@@ -220,6 +273,123 @@ require_once 'includes/sidebar.php';
           </button>
         </div>
       </form>
+
+      <!-- Leave Applications Review Queue -->
+      <div class="mt-8 grid grid-cols-1 lg:grid-cols-2 gap-6">
+        
+        <!-- Student Leave Queue -->
+        <div class="bg-white rounded-3xl border border-slate-200/80 shadow-2xs overflow-hidden">
+          <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Student Leave Applications</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Submitted via Student & Parent Portal</p>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-purple-50 text-purple-700">
+              <?php echo count($pendingStudentLeaves); ?> Total
+            </span>
+          </div>
+          <div class="p-4 space-y-3">
+            <?php if (empty($pendingStudentLeaves)): ?>
+              <div class="py-6 text-center text-xs text-slate-400">No pending student leave requests.</div>
+            <?php else: ?>
+              <?php foreach ($pendingStudentLeaves as $sl): ?>
+                <div class="p-3 bg-slate-50 rounded-2xl border border-slate-200/70 text-xs space-y-2">
+                  <div class="flex items-center justify-between">
+                    <div>
+                      <strong class="text-slate-900"><?php echo htmlspecialchars($sl['student_name']); ?></strong>
+                      <span class="text-slate-400 text-[11px] font-mono ml-1.5">(#<?php echo htmlspecialchars($sl['admission_no'] ?? $sl['student_id']); ?>)</span>
+                    </div>
+                    <?php 
+                      $stBadge = $sl['status'] === 'Approved' ? 'bg-emerald-100 text-emerald-800' : ($sl['status'] === 'Rejected' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800');
+                    ?>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold <?php echo $stBadge; ?>"><?php echo htmlspecialchars($sl['status']); ?></span>
+                  </div>
+                  <div class="text-[11px] text-slate-600">
+                    <span class="font-semibold text-slate-700"><?php echo htmlspecialchars($sl['leave_type']); ?>:</span> 
+                    <?php echo htmlspecialchars($sl['start_date']); ?> to <?php echo htmlspecialchars($sl['end_date']); ?> (<?php echo (int)$sl['days_count']; ?> days)
+                  </div>
+                  <p class="text-[11px] text-slate-500 italic bg-white p-2 rounded-lg border border-slate-100">"<?php echo htmlspecialchars($sl['reason']); ?>"</p>
+                  <?php if ($sl['status'] === 'Pending'): ?>
+                    <div class="flex items-center justify-end gap-2 pt-1">
+                      <form method="POST" action="attendance.php" class="m-0 inline">
+                        <?php echo csrf_field(); ?>
+                        <input type="hidden" name="action" value="review_student_leave">
+                        <input type="hidden" name="application_id" value="<?php echo $sl['id']; ?>">
+                        <input type="hidden" name="status" value="Approved">
+                        <button type="submit" class="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-[11px]">Approve</button>
+                      </form>
+                      <form method="POST" action="attendance.php" class="m-0 inline">
+                        <?php echo csrf_field(); ?>
+                        <input type="hidden" name="action" value="review_student_leave">
+                        <input type="hidden" name="application_id" value="<?php echo $sl['id']; ?>">
+                        <input type="hidden" name="status" value="Rejected">
+                        <button type="submit" class="px-3 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold rounded-lg text-[11px] border border-rose-200">Reject</button>
+                      </form>
+                    </div>
+                  <?php endif; ?>
+                </div>
+              <?php endforeach; ?>
+            <?php endif; ?>
+          </div>
+        </div>
+
+        <!-- Faculty/Staff Leave Queue -->
+        <div class="bg-white rounded-3xl border border-slate-200/80 shadow-2xs overflow-hidden">
+          <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Faculty & Staff Leave Requests</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Submitted via Faculty Portal</p>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-cyan-50 text-cyan-700">
+              <?php echo count($pendingStaffLeaves); ?> Total
+            </span>
+          </div>
+          <div class="p-4 space-y-3">
+            <?php if (empty($pendingStaffLeaves)): ?>
+              <div class="py-6 text-center text-xs text-slate-400">No pending faculty leave requests.</div>
+            <?php else: ?>
+              <?php foreach ($pendingStaffLeaves as $fl): ?>
+                <div class="p-3 bg-slate-50 rounded-2xl border border-slate-200/70 text-xs space-y-2">
+                  <div class="flex items-center justify-between">
+                    <div>
+                      <strong class="text-slate-900"><?php echo htmlspecialchars($fl['staff_name']); ?></strong>
+                      <span class="text-slate-400 text-[11px] font-mono ml-1.5">(<?php echo htmlspecialchars($fl['employee_code']); ?>)</span>
+                    </div>
+                    <?php 
+                      $flBadge = $fl['status'] === 'Approved' ? 'bg-emerald-100 text-emerald-800' : ($fl['status'] === 'Rejected' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800');
+                    ?>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold <?php echo $flBadge; ?>"><?php echo htmlspecialchars($fl['status']); ?></span>
+                  </div>
+                  <div class="text-[11px] text-slate-600">
+                    <span class="font-semibold text-slate-700"><?php echo htmlspecialchars($fl['leave_type']); ?>:</span> 
+                    <?php echo htmlspecialchars($fl['start_date']); ?> to <?php echo htmlspecialchars($fl['end_date']); ?> (<?php echo (int)$fl['days_count']; ?> days)
+                  </div>
+                  <p class="text-[11px] text-slate-500 italic bg-white p-2 rounded-lg border border-slate-100">"<?php echo htmlspecialchars($fl['reason']); ?>"</p>
+                  <?php if ($fl['status'] === 'Pending'): ?>
+                    <div class="flex items-center justify-end gap-2 pt-1">
+                      <form method="POST" action="attendance.php" class="m-0 inline">
+                        <?php echo csrf_field(); ?>
+                        <input type="hidden" name="action" value="review_staff_leave">
+                        <input type="hidden" name="application_id" value="<?php echo $fl['id']; ?>">
+                        <input type="hidden" name="status" value="Approved">
+                        <button type="submit" class="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-[11px]">Approve</button>
+                      </form>
+                      <form method="POST" action="attendance.php" class="m-0 inline">
+                        <?php echo csrf_field(); ?>
+                        <input type="hidden" name="action" value="review_staff_leave">
+                        <input type="hidden" name="application_id" value="<?php echo $fl['id']; ?>">
+                        <input type="hidden" name="status" value="Rejected">
+                        <button type="submit" class="px-3 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold rounded-lg text-[11px] border border-rose-200">Reject</button>
+                      </form>
+                    </div>
+                  <?php endif; ?>
+                </div>
+              <?php endforeach; ?>
+            <?php endif; ?>
+          </div>
+        </div>
+
+      </div>
 
     </div>
 

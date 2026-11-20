@@ -6,7 +6,8 @@ require_once __DIR__ . '/includes/db.php';
 // Redirect if already authenticated as Teacher
 if ((!empty($_SESSION['teacher_id']) || !empty($_SESSION['staff_id'])) && ($_SESSION['staff_role'] ?? '') === 'Teacher') {
     if (!empty($_SESSION['must_change_password'])) {
-        header("Location: change-password.php");
+        $target = (($_SESSION['onboarding_step'] ?? '') === 'verify_profile') ? 'onboarding-verify.php' : 'change-password.php';
+        header("Location: $target");
     } else {
         header("Location: index.php");
     }
@@ -67,7 +68,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
 
                         if (!empty($_SESSION['must_change_password'])) {
-                            header("Location: change-password.php");
+                            $target = (($_SESSION['onboarding_step'] ?? '') === 'verify_profile') ? 'onboarding-verify.php' : 'change-password.php';
+                            header("Location: $target");
                         } else {
                             header("Location: index.php");
                         }

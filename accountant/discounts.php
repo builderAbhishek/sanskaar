@@ -11,6 +11,8 @@ $breadcrumb = 'Finance';
 
 // Handle POST: Add new discount
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'add_discount') {
+    enforce_financial_write('Add Student Discount');
+
     if (!verify_csrf()) {
         accountant_flash('error', 'Security token expired.');
         accountant_redirect('discounts.php');

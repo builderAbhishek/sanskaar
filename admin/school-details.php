@@ -4,10 +4,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 require_once 'includes/db.php';
 
-if (!isset($_SESSION['admin_id'])) {
-    header("Location: login.php");
-    exit;
-}
+admin_auth_check();
 
 $activeNav = 'schools';
 $pageTitle = 'School Management';
@@ -16,7 +13,21 @@ $breadcrumb = 'Admin SaaS';
 // -----------------------------------------------------------------------------
 // Handle CRUD operations for School
 // -----------------------------------------------------------------------------
+// CSRF Token Initialization
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+$csrfToken = $_SESSION['csrf_token'];
+
+// Handle CRUD operations for School
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    $postedCsrf = $_POST['csrf_token'] ?? '';
+    if (empty($postedCsrf) || !hash_equals($_SESSION['csrf_token'] ?? '', $postedCsrf)) {
+        admin_flash('error', 'Security validation failed (Invalid or missing CSRF token). Please try again.');
+        $id = (int)($_POST['id'] ?? 0);
+        admin_redirect($id > 0 ? "school-details.php?id=$id" : "schools.php");
+    }
+
     $action = $_POST['action'] ?? '';
     $id = (int)($_POST['id'] ?? 0);
     
@@ -227,6 +238,7 @@ require_once 'includes/sidebar.php';
           </button>
           
           <form method="POST" action="school-details.php?id=<?php echo $schoolId; ?>" onsubmit="return confirm('Are you sure you want to deactivate this school?');" class="m-0">
+            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
             <input type="hidden" name="action" value="delete">
             <input type="hidden" name="id" value="<?php echo $schoolId; ?>">
             <button type="submit" class="px-4 py-2 text-xs font-bold bg-white text-rose-600 border border-rose-200 rounded-xl hover:bg-rose-50 transition-colors shadow-sm flex items-center gap-2">
@@ -493,6 +505,7 @@ require_once 'includes/sidebar.php';
       </button>
     </div>
     <form method="post" action="school-details.php?id=<?php echo $schoolId; ?>" class="p-5 space-y-4 text-xs">
+      <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
       <input type="hidden" name="action" value="update">
       <input type="hidden" name="id" value="<?php echo $schoolId; ?>">
       

@@ -9,7 +9,7 @@ $notices = [];
 try {
     $stmt = $pdo->prepare("
         SELECT * FROM school_notices
-        WHERE school_id = ? AND (target_audience IN ('All', 'All School', 'Students') OR target_audience IS NULL OR target_audience = '')
+        WHERE school_id = ? AND (audience IN ('All', 'All School', 'Students', 'Students & Parents') OR audience LIKE '%Student%' OR audience IS NULL OR audience = '')
         ORDER BY id DESC
     ");
     $stmt->execute([$school_id]);

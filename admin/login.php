@@ -6,7 +6,8 @@ require_once __DIR__ . '/includes/db.php';
 // If already authenticated as Platform Admin, redirect directly to dashboard
 if (!empty($_SESSION['admin_id']) && ($_SESSION['admin_role'] ?? '') === 'Platform_Admin') {
     if (!empty($_SESSION['must_change_password'])) {
-        header("Location: change-password.php");
+        $target = (($_SESSION['onboarding_step'] ?? '') === 'verify_profile') ? 'onboarding-verify.php' : 'change-password.php';
+        header("Location: $target");
     } else {
         header("Location: index.php");
     }
@@ -63,7 +64,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
 
                         if (!empty($_SESSION['must_change_password'])) {
-                            header("Location: change-password.php");
+                            $target = (($_SESSION['onboarding_step'] ?? '') === 'verify_profile') ? 'onboarding-verify.php' : 'change-password.php';
+                            header("Location: $target");
                         } else {
                             header("Location: index.php");
                         }

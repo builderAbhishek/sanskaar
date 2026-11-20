@@ -13,7 +13,7 @@ $invoiceNo = trim($_GET['invoiceNo'] ?? '');
 
 // Fetch Invoice details with student info
 $stmt = $pdo->prepare("
-    SELECT fi.*, s.name as student_name, s.student_code, s.roll_no, s.class_name, s.section_name, s.father_name, s.parent_name, s.parent_phone, s.neb_symbol_no
+    SELECT fi.*, s.name as student_name, s.student_code, s.roll_no, s.class_name, s.section_name, s.father_name, COALESCE(s.guardian_name, s.father_name, 'Guardian') as parent_name, s.parent_phone, s.neb_symbol_no
     FROM fee_invoices fi
     JOIN students s ON s.id = fi.student_id
     WHERE fi.invoice_no = ? AND fi.school_id = ?
@@ -25,7 +25,7 @@ $inv = $stmt->fetch();
 if (!$inv) {
     // If not found by invoiceNo, fetch the latest invoice
     $stmt = $pdo->prepare("
-        SELECT fi.*, s.name as student_name, s.student_code, s.roll_no, s.class_name, s.section_name, s.father_name, s.parent_name, s.parent_phone, s.neb_symbol_no
+        SELECT fi.*, s.name as student_name, s.student_code, s.roll_no, s.class_name, s.section_name, s.father_name, COALESCE(s.guardian_name, s.father_name, 'Guardian') as parent_name, s.parent_phone, s.neb_symbol_no
         FROM fee_invoices fi
         JOIN students s ON s.id = fi.student_id
         WHERE fi.school_id = ?

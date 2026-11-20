@@ -19,6 +19,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $sourceId = (int)($_POST['source_class_id'] ?? 0);
     $targetId = (int)($_POST['target_class_id'] ?? 0);
 
+    $targetSectionId = isset($_POST['target_section_id']) && $_POST['target_section_id'] !== '' ? (int)$_POST['target_section_id'] : null;
+
     if ($sourceId && $targetId && $sourceId !== $targetId) {
         try {
             $tStmt = $pdo->prepare("SELECT name FROM classes WHERE id = ? AND school_id = ?");
@@ -26,12 +28,67 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $targetClass = $tStmt->fetch();
             $targetName = $targetClass['name'] ?? 'Next Grade';
 
-            $stmt = $pdo->prepare("UPDATE students SET class_id = ?, class_name = ? WHERE class_id = ? AND school_id = ? AND status = 'Active'");
-            $stmt->execute([$targetId, $targetName, $sourceId, $schoolId]);
-            $count = $stmt->rowCount();
+            // Validate explicit section if provided
+            $targetSectionName = null;
+            if ($targetSectionId) {
+                $secStmt = $pdo->prepare("SELECT id, name FROM sections WHERE id = ? AND class_id = ? AND school_id = ?");
+                $secStmt->execute([$targetSectionId, $targetId, $schoolId]);
+                $sec = $secStmt->fetch();
+                if ($sec) {
+                    $targetSectionId = (int)$sec['id'];
+                    $targetSectionName = $sec['name'];
+                } else {
+                    $targetSectionId = null;
+                }
+            }
 
-            principal_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Promoted $count candidates to $targetName", 'Administration');
-            principal_flash('success', "Promotion completed: $count students successfully promoted to $targetName.");
+            // Fetch target class available sections for intelligent matching or safe clearance
+            $targetSecStmt = $pdo->prepare("SELECT id, name FROM sections WHERE class_id = ? AND school_id = ? ORDER BY id ASC");
+            $targetSecStmt->execute([$targetId, $schoolId]);
+            $targetSections = $targetSecStmt->fetchAll(PDO::FETCH_ASSOC);
+            $targetSecMapByName = [];
+            foreach ($targetSections as $ts) {
+                $targetSecMapByName[strtoupper(trim($ts['name']))] = $ts;
+            }
+
+            // Fetch active students in source class
+            $studentsStmt = $pdo->prepare("SELECT id, section_id, section_name FROM students WHERE class_id = ? AND school_id = ? AND status = 'Active'");
+            $studentsStmt->execute([$sourceId, $schoolId]);
+            $activeStudents = $studentsStmt->fetchAll(PDO::FETCH_ASSOC);
+
+            $updateStudent = $pdo->prepare("
+                UPDATE students 
+                SET class_id = ?, class_name = ?, section_id = ?, section_name = ?, updated_at = NOW() 
+                WHERE id = ? AND school_id = ?
+            ");
+
+            $count = 0;
+            foreach ($activeStudents as $stu) {
+                $newSecId = null;
+                $newSecName = null;
+
+                if ($targetSectionId) {
+                    $newSecId = $targetSectionId;
+                    $newSecName = $targetSectionName;
+                } elseif (!empty($stu['section_name']) && isset($targetSecMapByName[strtoupper(trim($stu['section_name']))])) {
+                    $matchedSec = $targetSecMapByName[strtoupper(trim($stu['section_name']))];
+                    $newSecId = (int)$matchedSec['id'];
+                    $newSecName = $matchedSec['name'];
+                } elseif (count($targetSections) === 1) {
+                    $newSecId = (int)$targetSections[0]['id'];
+                    $newSecName = $targetSections[0]['name'];
+                } else {
+                    // Safe clearance: Prevent orphan pointer to previous grade section
+                    $newSecId = null;
+                    $newSecName = null;
+                }
+
+                $updateStudent->execute([$targetId, $targetName, $newSecId, $newSecName, $stu['id'], $schoolId]);
+                $count++;
+            }
+
+            principal_log($pdo, $schoolId, (int)($_SESSION['staff_id'] ?? 1), "Promoted $count candidates to $targetName with section validation", 'Administration');
+            principal_flash('success', "Promotion completed: $count students successfully promoted to $targetName with section integrity preserved.");
         } catch (\Exception $e) {
             principal_flash('error', 'Error executing promotion: ' . $e->getMessage());
         }

@@ -2,17 +2,27 @@
 session_start();
 require_once 'includes/db.php';
 
-if (!isset($_SESSION['admin_id'])) {
-    header("Location: login.php");
-    exit;
-}
+admin_auth_check();
 
 $activeNav = 'plans';
 $pageTitle = 'Subscription Plans';
 $breadcrumb = 'Finance';
 
 // Basic CRUD Operations structure for plans
+// CSRF Token Initialization
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+$csrfToken = $_SESSION['csrf_token'];
+
+// Basic CRUD Operations structure for plans
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    $postedCsrf = $_POST['csrf_token'] ?? '';
+    if (empty($postedCsrf) || !hash_equals($_SESSION['csrf_token'] ?? '', $postedCsrf)) {
+        admin_flash('error', 'Security validation failed (Invalid or missing CSRF token). Please try again.');
+        admin_redirect('plans.php');
+    }
+
     $action = $_POST['action'] ?? '';
     
     if ($action === 'create') {
@@ -156,6 +166,7 @@ require_once 'includes/sidebar.php';
                     Edit <?php echo htmlspecialchars($plan['name']); ?>
                   </button>
                   <form method="POST" class="m-0" onsubmit="return confirm('Deactivate this plan?');">
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
                     <input type="hidden" name="action" value="delete">
                     <input type="hidden" name="id" value="<?php echo $plan['id']; ?>">
                     <button type="submit" class="px-3 py-2.5 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-bold transition-colors" title="Deactivate">
@@ -179,6 +190,7 @@ require_once 'includes/sidebar.php';
             </button>
           </div>
           <form id="plan-form" method="post" action="plans.php" class="p-5 space-y-4 text-xs">
+            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
             <input type="hidden" name="action" id="plan-action" value="create">
             <input type="hidden" name="id" id="plan-id" value="">
             

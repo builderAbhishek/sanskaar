@@ -265,9 +265,40 @@ function accountant_auth_check(): void {
         header("Location: login.php?error=unauthorized");
         exit;
     }
-    if (!empty($_SESSION['must_change_password']) && basename($_SERVER['PHP_SELF']) !== 'change-password.php' && basename($_SERVER['PHP_SELF']) !== 'logout.php') {
-        header("Location: change-password.php");
-        exit;
+    if (!empty($_SESSION['must_change_password'])) {
+        $currentScript = strtolower(basename($_SERVER['PHP_SELF'] ?? ''));
+        if ($currentScript === 'logout.php') {
+            return;
+        }
+        $pendingStep = $_SESSION['onboarding_step'] ?? 'password_setup';
+        if ($pendingStep === 'password_setup') {
+            if ($currentScript !== 'change-password.php') {
+                header("Location: change-password.php");
+                exit;
+            }
+        } else {
+            if ($currentScript !== 'onboarding-verify.php' && $currentScript !== 'change-password.php') {
+                header("Location: onboarding-verify.php");
+                exit;
+            }
+        }
+    }
+}
+
+// Check whether current session user has financial mutation authority
+function accountant_can_write(): bool {
+    return ($_SESSION['staff_role'] ?? '') === 'Accountant';
+}
+
+// Enforce strict Separation of Duties (SoD) on all financial mutation operations
+function enforce_financial_write(string $operationName = 'Financial Mutation'): void {
+    if (!accountant_can_write()) {
+        $actorRole = $_SESSION['staff_role'] ?? 'Unknown';
+        $schoolId = get_school_id();
+        $staffId = (int)($_SESSION['staff_id'] ?? 0);
+        accountant_log($schoolId, $staffId, "Unauthorized mutation attempt: {$operationName} blocked for role {$actorRole} (Separation of Duties violation)", 'Finance', 'BLOCKED');
+        accountant_flash('error', "Access Denied: Separation of Duties (SoD) policy strictly restricts financial record creation and modifications to the Accountant role. Role '{$actorRole}' possesses read-only financial oversight.");
+        accountant_redirect('index.php');
     }
 }
 

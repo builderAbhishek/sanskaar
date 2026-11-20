@@ -12,24 +12,55 @@ $breadcrumb = 'Payroll';
 $staffId = (int)($_GET['staff_id'] ?? 2); // default to Principal or first staff
 $month = trim($_GET['month'] ?? 'Mangsir 2083');
 
+$empUnionSql = "
+    SELECT id, employee_code as staff_code, name, designation, department,
+           COALESCE(
+               (SELECT ss.basic_salary FROM staff_salaries ss WHERE ss.school_id = teachers.school_id AND ss.staff_id = teachers.id ORDER BY ss.id DESC LIMIT 1),
+               (SELECT sm.salary FROM staff_members sm WHERE sm.school_id = teachers.school_id AND sm.staff_code = teachers.employee_code LIMIT 1),
+               0.00
+           ) as salary 
+    FROM teachers 
+    WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+    UNION ALL
+    SELECT id, employee_code as staff_code, name, designation, department, 
+           COALESCE(
+               salary_amount,
+               (SELECT ss.basic_salary FROM staff_salaries ss WHERE ss.school_id = staff.school_id AND ss.staff_id = staff.id ORDER BY ss.id DESC LIMIT 1),
+               (SELECT sm.salary FROM staff_members sm WHERE sm.school_id = staff.school_id AND sm.staff_code = staff.employee_code LIMIT 1),
+               0.00
+           ) as salary 
+    FROM staff 
+    WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+    UNION ALL
+    SELECT id, employee_code as staff_code, name, designation, 'Accounts' as department, 
+           COALESCE(
+               (SELECT ss.basic_salary FROM staff_salaries ss WHERE ss.school_id = accountants.school_id AND ss.staff_id = accountants.id ORDER BY ss.id DESC LIMIT 1),
+               (SELECT sm.salary FROM staff_members sm WHERE sm.school_id = accountants.school_id AND sm.staff_code = accountants.employee_code LIMIT 1),
+               0.00
+           ) as salary 
+    FROM accountants 
+    WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+    UNION ALL
+    SELECT id, employee_code as staff_code, name, designation, 'Administration' as department, 
+           COALESCE(
+               (SELECT ss.basic_salary FROM staff_salaries ss WHERE ss.school_id = principals.school_id AND ss.staff_id = principals.id ORDER BY ss.id DESC LIMIT 1),
+               (SELECT sm.salary FROM staff_members sm WHERE sm.school_id = principals.school_id AND sm.staff_code = principals.employee_code LIMIT 1),
+               0.00
+           ) as salary 
+    FROM principals 
+    WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
+";
+
 // Handle POST: Generate Batch Payroll
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'generate_month_payroll') {
+    enforce_financial_write('Generate Payroll Batch');
+
     if (!verify_csrf()) {
         accountant_flash('error', 'Security token expired.');
         accountant_redirect('payroll.php');
     }
 
     $genMonth = sanitize_input($_POST['gen_month'] ?? 'Mangsir 2083');
-
-    $empUnionSql = "
-        SELECT id, employee_code as staff_code, name, designation, department, COALESCE(basic_salary, 65000.00) as salary FROM teachers WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
-        UNION ALL
-        SELECT id, employee_code as staff_code, name, designation, department, COALESCE(salary_amount, 35000.00) as salary FROM staff WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
-        UNION ALL
-        SELECT id, employee_code as staff_code, name, designation, 'Accounts' as department, 65000.00 as salary FROM accountants WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
-        UNION ALL
-        SELECT id, employee_code as staff_code, name, designation, 'Administration' as department, 100000.00 as salary FROM principals WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
-    ";
 
     try {
         // Fetch all active staff from V2 role tables (with legacy fallback)
@@ -52,19 +83,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
             $insStmt = $pdo->prepare("
                 INSERT INTO staff_salaries (school_id, staff_id, salary_month, basic_salary, allowance, deduction, net_salary, status, paid_date, payment_method, transaction_ref)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'Pending', NULL, 'Direct Nabil Bank Transfer', NULL)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'Submitted', NULL, 'Direct Nabil Bank Transfer', NULL)
                 ON DUPLICATE KEY UPDATE 
                     basic_salary = VALUES(basic_salary),
                     allowance = VALUES(allowance),
                     deduction = VALUES(deduction),
-                    net_salary = VALUES(net_salary)
+                    net_salary = VALUES(net_salary),
+                    status = 'Submitted'
             ");
             $insStmt->execute([$schoolId, $s['id'], $genMonth, $base, $allowance, $deduction, $net]);
             $count++;
         }
 
-        accountant_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Generated payroll draft for {$count} staff for {$genMonth}", 'Payroll', 'SUCCESS');
-        accountant_flash('success', "Payroll successfully generated for {$count} staff members for {$genMonth}.");
+        accountant_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Generated payroll draft for {$count} staff for {$genMonth} (Submitted for Principal Approval)", 'Payroll', 'SUCCESS');
+        accountant_flash('success', "Payroll batch successfully generated for {$count} staff members for {$genMonth} and submitted for Principal authorization.");
     } catch (\Exception $e) {
         accountant_flash('error', 'Payroll Generation Error: ' . $e->getMessage());
     }
@@ -74,15 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 // Fetch Staff details for selected employee
 $staff = null;
 try {
-    $empUnionSqlSingle = "
-        SELECT id, employee_code as staff_code, name, designation, department, COALESCE(basic_salary, 65000.00) as salary FROM teachers WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
-        UNION ALL
-        SELECT id, employee_code as staff_code, name, designation, department, COALESCE(salary_amount, 35000.00) as salary FROM staff WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
-        UNION ALL
-        SELECT id, employee_code as staff_code, name, designation, 'Accounts' as department, 65000.00 as salary FROM accountants WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
-        UNION ALL
-        SELECT id, employee_code as staff_code, name, designation, 'Administration' as department, 100000.00 as salary FROM principals WHERE school_id = ? AND status IN ('ACTIVE', 'Active')
-    ";
+    $empUnionSqlSingle = $empUnionSql;
 
     $stmt = $pdo->prepare("
         SELECT sm.*, 

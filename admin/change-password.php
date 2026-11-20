@@ -1,11 +1,9 @@
 <?php
 // admin/change-password.php - Platform Admin Password Management & First Login Setup
+require_once __DIR__ . '/../config/auth_service.php';
 require_once 'includes/db.php';
 
-if (!isset($_SESSION['admin_id'])) {
-    header("Location: login.php");
-    exit;
-}
+admin_auth_check();
 
 $adminId = (int)$_SESSION['admin_id'];
 $isMustChange = !empty($_SESSION['must_change_password']);
@@ -41,12 +39,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error = 'The current password you entered is incorrect.';
                 admin_log($pdo, $adminId, null, 'Failed password change - Invalid current password', 'Security', 'FAILED');
             } else {
+            if ($isMustChange) {
+                sanskaar_v2_step_password_update($pdo, 'Platform_Admin', $adminId, null, $newPassword);
+                admin_log($pdo, $adminId, null, 'Administrator completed initial password setup step', 'Security', 'SUCCESS');
+                admin_flash('success', 'Initial password updated successfully. Please verify your platform administrator profile to complete onboarding.');
+                admin_redirect('onboarding-verify.php');
+            } else {
                 sanskaar_v2_change_password($pdo, 'Platform_Admin', $adminId, null, $newPassword);
-
-                $_SESSION['must_change_password'] = 0;
                 admin_log($pdo, $adminId, null, 'Administrator updated account password', 'Security', 'SUCCESS');
                 admin_flash('success', 'Your password has been changed successfully. You now have full access.');
                 admin_redirect('index.php');
+            }
             }
         }
     }
@@ -71,6 +74,31 @@ require_once 'includes/sidebar.php';
       </div>
 
       <?php if ($isMustChange): ?>
+      <!-- 4-Step Onboarding Progress Indicator -->
+      <div class="mb-6 p-4 bg-white rounded-2xl border border-slate-200/80 shadow-sm">
+        <div class="flex items-center justify-between max-w-lg mx-auto text-xs font-semibold">
+          <div class="flex items-center gap-1.5 text-emerald-600">
+            <div class="w-6 h-6 rounded-full bg-emerald-100 flex items-center justify-center font-bold text-emerald-700">✓</div>
+            <span class="hidden sm:inline">Account Activated</span>
+          </div>
+          <div class="h-0.5 w-6 sm:w-12 bg-emerald-200"></div>
+          <div class="flex items-center gap-1.5 text-indigo-600 font-bold">
+            <div class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold">2</div>
+            <span>Password Setup</span>
+          </div>
+          <div class="h-0.5 w-6 sm:w-12 bg-slate-200"></div>
+          <div class="flex items-center gap-1.5 text-slate-400">
+            <div class="w-6 h-6 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center font-bold">3</div>
+            <span class="hidden sm:inline">Profile Verification</span>
+          </div>
+          <div class="h-0.5 w-6 sm:w-12 bg-slate-200"></div>
+          <div class="flex items-center gap-1.5 text-slate-400">
+            <div class="w-6 h-6 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center font-bold">4</div>
+            <span class="hidden sm:inline">Complete</span>
+          </div>
+        </div>
+      </div>
+
       <div class="mb-6 p-4 rounded-2xl border-2 border-amber-300 bg-amber-50 text-slate-800 space-y-1 shadow-sm">
         <div class="flex items-center gap-2 text-xs font-bold text-amber-900 uppercase tracking-wider">
           <i data-lucide="shield-alert" class="w-4 h-4 text-amber-600"></i>
@@ -125,10 +153,17 @@ require_once 'includes/sidebar.php';
           </div>
 
           <div class="pt-2 flex items-center justify-between">
-            <a href="logout.php" class="text-xs text-slate-500 hover:text-slate-700 font-semibold flex items-center gap-1">
-              <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
-              <span>Sign Out</span>
-            </a>
+            <?php if ($isMustChange): ?>
+              <a href="logout.php" class="text-xs text-slate-500 hover:text-slate-700 font-semibold flex items-center gap-1">
+                <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                <span>Sign Out</span>
+              </a>
+            <?php else: ?>
+              <a href="index.php" class="text-xs text-slate-500 hover:text-slate-700 font-semibold flex items-center gap-1">
+                <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+                <span>Cancel & Return</span>
+              </a>
+            <?php endif; ?>
             <button type="submit" class="px-5 py-2.5 text-xs font-bold bg-[#E8752F] text-white rounded-xl hover:bg-[#D46320] transition-colors shadow-sm flex items-center gap-2">
               <i data-lucide="check" class="w-4 h-4"></i>
               <span>Save & Update Password</span>

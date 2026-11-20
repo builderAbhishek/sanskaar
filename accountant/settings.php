@@ -11,6 +11,8 @@ $breadcrumb = 'Administration';
 
 // Handle Settings Update
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'save_settings') {
+    enforce_financial_write('Save Accountant Settings');
+
     if (!verify_csrf()) {
         accountant_flash('error', 'Security token expired.');
         accountant_redirect('settings.php');

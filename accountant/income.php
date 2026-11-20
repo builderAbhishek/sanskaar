@@ -11,6 +11,8 @@ $breadcrumb = 'Accounting';
 
 // Handle POST: Record Other Income
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'record_income') {
+    enforce_financial_write('Record Other Income');
+
     if (!verify_csrf()) {
         accountant_flash('error', 'Security token expired.');
         accountant_redirect('income.php');
@@ -41,8 +43,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $vchNo = 'VCH-2083-' . rand(1000, 9999);
             $debitAcc = ($paymentMode === 'Cash') ? 'Cash Counter Safe' : 'Nabil Bank Operating A/C';
             $vchStmt = $pdo->prepare("
-                INSERT INTO accounting_vouchers (school_id, voucher_no, voucher_type, voucher_date, debit_account, credit_account, amount, narration, prepared_by, status)
-                VALUES (?, ?, 'Receipt', ?, ?, ?, ?, ?, ?, 'Approved')
+                INSERT INTO accounting_vouchers (school_id, voucher_no, voucher_type, voucher_date, debit_account, credit_account, amount, narration, prepared_by, approved_by, status)
+                VALUES (?, ?, 'Receipt', ?, ?, ?, ?, ?, ?, NULL, 'Pending')
             ");
             $narration = "Other income from {$receivedFrom} for {$title} ({$receiptNo})";
             $vchStmt->execute([$schoolId, $vchNo, $incomeDate, $debitAcc, $sourceHead, $amount, $narration, $_SESSION['staff_name'] ?? 'Chief Accountant']);
