@@ -57,11 +57,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 $homework_list = [];
 try {
     $stmt = $pdo->prepare("
-        SELECT h.*, s.subject_name, s.subject_code, t.full_name as teacher_name,
-               COALESCE(shs.is_completed, 0) as is_completed, shs.completed_at
+        SELECT h.*, COALESCE(shs.is_completed, 0) as is_completed, shs.completed_at
         FROM homework h
-        LEFT JOIN subjects s ON s.id = h.subject_id AND s.school_id = h.school_id
-        LEFT JOIN teachers t ON t.id = h.teacher_id AND t.school_id = h.school_id
         LEFT JOIN student_homework_status shs ON shs.homework_id = h.id AND shs.student_id = ? AND shs.school_id = h.school_id
         WHERE h.school_id = ? AND (h.class_id = ? OR h.class_id IS NULL OR h.class_id = 0)
         ORDER BY h.due_date ASC, h.id DESC
@@ -70,60 +67,6 @@ try {
     $homework_list = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {
     $homework_list = [];
-}
-
-// Default seed if empty
-if (empty($homework_list)) {
-    $homework_list = [
-        [
-            'id' => 1,
-            'subject_name' => 'Compulsory Mathematics',
-            'subject_code' => 'MTH',
-            'title' => 'SEE Model Problems: Quadratic Equations & Circle Theorems',
-            'description' => 'Solve CDC Curriculum Chapter 4 Exercises 4.2 & 4.3 in math registers. Prepare for Friday mock quiz on tangent properties.',
-            'assigned_date' => date('Y-m-d', strtotime('-2 days')),
-            'due_date' => date('Y-m-d', strtotime('+2 days')),
-            'teacher_name' => 'Mrs. Sunita Shrestha',
-            'teacher_notes' => 'Complete exercises 4.2 all questions 1-14. Special focus on question 8 and 12.',
-            'is_completed' => 0
-        ],
-        [
-            'id' => 2,
-            'subject_name' => 'Science & Tech',
-            'subject_code' => 'SCI',
-            'title' => 'Lab Practical: Ohm\'s Law Verification & Equivalent Resistance',
-            'description' => 'Plot V-I linear curve on graph sheet and determine circuit resistance with error analysis.',
-            'assigned_date' => date('Y-m-d', strtotime('-4 days')),
-            'due_date' => date('Y-m-d', strtotime('+1 day')),
-            'teacher_name' => 'Prof. Dr. Ram Thapa',
-            'teacher_notes' => 'Ensure error percentages are calculated using delta V / I formula.',
-            'is_completed' => 1
-        ],
-        [
-            'id' => 3,
-            'subject_name' => 'अनिवार्य नेपाली',
-            'subject_code' => 'NEP',
-            'title' => 'व्याकरण अभ्यास: पदवर्ग पहिचान र वाक्य संश्लेषण',
-            'description' => 'पाठ्यपुस्तक पाठ ५ बाट २५ वटा नाम, सर्वनाम र विशेषण पहिचान गरी लेख्नुहोस्।',
-            'assigned_date' => date('Y-m-d', strtotime('-5 days')),
-            'due_date' => date('Y-m-d', strtotime('-1 day')),
-            'teacher_name' => 'Pt. Dilli Dahal',
-            'teacher_notes' => 'सुन्दर अक्षरमा गृहकार्य पुस्तिकामा लेख्नुहोला।',
-            'is_completed' => 1
-        ],
-        [
-            'id' => 4,
-            'subject_name' => 'Computer Science & AI',
-            'subject_code' => 'COM',
-            'title' => 'Python Functions & List Comprehension Program File',
-            'description' => 'Submit `.py` script implementing prime number sieve and Fibonacci generator.',
-            'assigned_date' => date('Y-m-d', strtotime('-3 days')),
-            'due_date' => date('Y-m-d', strtotime('+3 days')),
-            'teacher_name' => 'Mr. Bikram Gurung',
-            'teacher_notes' => 'Test with edge cases including n <= 0 and non-integer inputs.',
-            'is_completed' => 1
-        ]
-    ];
 }
 
 $total_hw = count($homework_list);

@@ -7,6 +7,24 @@ $activeNav = 'roles-permissions';
 $pageTitle = 'Roles & Permissions RBAC Matrix';
 $breadcrumb = 'Administration & System';
 
+// Ensure school_role_permissions table exists
+try {
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS school_role_permissions (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            school_id INT NOT NULL,
+            role_name VARCHAR(50) NOT NULL,
+            module_key VARCHAR(80) NOT NULL,
+            can_read TINYINT(1) NOT NULL DEFAULT 1,
+            can_create TINYINT(1) NOT NULL DEFAULT 0,
+            can_edit TINYINT(1) NOT NULL DEFAULT 0,
+            can_delete TINYINT(1) NOT NULL DEFAULT 0,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uk_school_role_mod (school_id, role_name, module_key)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    ");
+} catch (Exception $e) {}
+
 // POST: Save Permissions
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'save_permissions') {
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
@@ -14,9 +32,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         school_redirect('roles-permissions.php');
     }
 
-    $targetRole = $_POST['role_name'] ?? 'Teacher';
-    school_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Updated access control permissions matrix for role: $targetRole", 'Security');
-    school_flash('success', "RBAC access control permissions for '$targetRole' updated successfully.");
+    $targetRole = trim($_POST['role_name'] ?? 'Teacher');
+    $postedPerms = $_POST['perms'] ?? [];
+    $moduleKeys = $_POST['module_keys'] ?? [];
+
+    try {
+        $upsert = $pdo->prepare("
+            INSERT INTO school_role_permissions (school_id, role_name, module_key, can_read, can_create, can_edit, can_delete)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                can_read = VALUES(can_read),
+                can_create = VALUES(can_create),
+                can_edit = VALUES(can_edit),
+                can_delete = VALUES(can_delete)
+        ");
+        foreach ($moduleKeys as $modKey) {
+            $p = $postedPerms[$modKey] ?? [];
+            $upsert->execute([
+                $schoolId,
+                $targetRole,
+                $modKey,
+                isset($p['read']) ? 1 : 0,
+                isset($p['create']) ? 1 : 0,
+                isset($p['edit']) ? 1 : 0,
+                isset($p['delete']) ? 1 : 0,
+            ]);
+        }
+        school_log($pdo, $schoolId, (int)$_SESSION['staff_id'], "Updated access control permissions matrix for role: $targetRole", 'Security');
+        school_flash('success', "RBAC access control permissions for '$targetRole' saved to database.");
+    } catch (Exception $e) {
+        school_flash('error', 'Failed to save permissions: ' . $e->getMessage());
+    }
     school_redirect('roles-permissions.php?role=' . urlencode($targetRole));
 }
 
@@ -156,30 +202,50 @@ require_once 'includes/sidebar.php';
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
-                <?php foreach ($modules as $m): 
+                <?php
+                // Load saved permissions for this school + role
+                $savedPerms = [];
+                try {
+                    $pStmt = $pdo->prepare("SELECT module_key, can_read, can_create, can_edit, can_delete FROM school_role_permissions WHERE school_id = ? AND role_name = ?");
+                    $pStmt->execute([$schoolId, $selectedRole]);
+                    foreach ($pStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                        $savedPerms[$row['module_key']] = $row;
+                    }
+                } catch (Exception $e) {}
+
+                foreach ($modules as $idx => $m): 
+                  $modKey = 'mod_' . $idx;
                   $isFinance = strpos($m['name'], 'Financial') !== false || strpos($m['name'], 'Payroll') !== false;
                   $isSystem = strpos($m['name'], 'System') !== false;
-                  $checkedRead = true;
-                  $checkedCreate = ($selectedRole === 'Principal' || ($selectedRole === 'Teacher' && !$isFinance && !$isSystem) || ($selectedRole === 'Accountant' && $isFinance));
-                  $checkedEdit = $checkedCreate;
-                  $checkedDelete = ($selectedRole === 'Principal');
+                  if (isset($savedPerms[$modKey])) {
+                      $checkedRead = !empty($savedPerms[$modKey]['can_read']);
+                      $checkedCreate = !empty($savedPerms[$modKey]['can_create']);
+                      $checkedEdit = !empty($savedPerms[$modKey]['can_edit']);
+                      $checkedDelete = !empty($savedPerms[$modKey]['can_delete']);
+                  } else {
+                      $checkedRead = true;
+                      $checkedCreate = ($selectedRole === 'Principal' || ($selectedRole === 'Teacher' && !$isFinance && !$isSystem) || ($selectedRole === 'Accountant' && $isFinance));
+                      $checkedEdit = $checkedCreate;
+                      $checkedDelete = ($selectedRole === 'Principal');
+                  }
                 ?>
                   <tr class="hover:bg-slate-50/70">
                     <td class="px-6 py-3.5">
+                      <input type="hidden" name="module_keys[]" value="<?php echo $modKey; ?>">
                       <div class="font-bold text-slate-900"><?php echo htmlspecialchars($m['name']); ?></div>
                       <div class="text-[11px] text-slate-400"><?php echo htmlspecialchars($m['desc']); ?></div>
                     </td>
                     <td class="px-6 py-3.5 text-center">
-                      <input type="checkbox" checked class="rounded text-[#E8752F] focus:ring-[#E8752F]">
+                      <input type="checkbox" name="perms[<?php echo $modKey; ?>][read]" value="1" <?php echo $checkedRead ? 'checked' : ''; ?> class="rounded text-[#E8752F] focus:ring-[#E8752F]">
                     </td>
                     <td class="px-6 py-3.5 text-center">
-                      <input type="checkbox" <?php echo $checkedCreate ? 'checked' : ''; ?> class="rounded text-[#E8752F] focus:ring-[#E8752F]">
+                      <input type="checkbox" name="perms[<?php echo $modKey; ?>][create]" value="1" <?php echo $checkedCreate ? 'checked' : ''; ?> class="rounded text-[#E8752F] focus:ring-[#E8752F]">
                     </td>
                     <td class="px-6 py-3.5 text-center">
-                      <input type="checkbox" <?php echo $checkedEdit ? 'checked' : ''; ?> class="rounded text-[#E8752F] focus:ring-[#E8752F]">
+                      <input type="checkbox" name="perms[<?php echo $modKey; ?>][edit]" value="1" <?php echo $checkedEdit ? 'checked' : ''; ?> class="rounded text-[#E8752F] focus:ring-[#E8752F]">
                     </td>
                     <td class="px-6 py-3.5 text-center">
-                      <input type="checkbox" <?php echo $checkedDelete ? 'checked' : ''; ?> class="rounded text-[#E8752F] focus:ring-[#E8752F]">
+                      <input type="checkbox" name="perms[<?php echo $modKey; ?>][delete]" value="1" <?php echo $checkedDelete ? 'checked' : ''; ?> class="rounded text-[#E8752F] focus:ring-[#E8752F]">
                     </td>
                   </tr>
                 <?php endforeach; ?>

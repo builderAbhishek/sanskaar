@@ -15,7 +15,7 @@ $stmt = $pdo->prepare("SELECT * FROM exams WHERE school_id = ? ORDER BY id DESC"
 $stmt->execute([$schoolId]);
 $exams = $stmt->fetchAll();
 
-$selectedExamId = (int)($_GET['exam_id'] ?? ($exams[0]['id'] ?? 1));
+$selectedExamId = (int)($_GET['exam_id'] ?? ($exams[0]['id'] ?? 0));
 
 // Find active exam details
 $currentExam = null;
@@ -29,16 +29,27 @@ if (!$currentExam && !empty($exams)) {
     $currentExam = $exams[0];
 }
 
-// Pre-board routine schedule items
-$scheduleItems = [
-    ['date' => '2083-08-22', 'day' => 'Sunday', 'subject' => 'Compulsory Nepali (Code 101)', 'time' => '08:00 - 11:00 AM', 'room' => 'Main Hall A', 'invigilator' => 'Pandit Dilli Dahal'],
-    ['date' => '2083-08-23', 'day' => 'Monday', 'subject' => 'Compulsory English (Code 102)', 'time' => '08:00 - 11:00 AM', 'room' => 'Main Hall A', 'invigilator' => 'Mrs. Ananya Bhattarai'],
-    ['date' => '2083-08-24', 'day' => 'Tuesday', 'subject' => 'Compulsory Mathematics (Code 103)', 'time' => '08:00 - 11:00 AM', 'room' => 'Main Hall A', 'invigilator' => 'Mrs. Sunita Shrestha'],
-    ['date' => '2083-08-25', 'day' => 'Wednesday', 'subject' => 'Science and Technology (Code 104)', 'time' => '08:00 - 11:00 AM', 'room' => 'Main Hall A', 'invigilator' => 'Mr. Rajesh Adhikari'],
-    ['date' => '2083-08-26', 'day' => 'Thursday', 'subject' => 'Social Studies & Human Values (Code 105)', 'time' => '08:00 - 11:00 AM', 'room' => 'Main Hall A', 'invigilator' => 'Mr. Keshav Nepal'],
-    ['date' => '2083-08-28', 'day' => 'Friday', 'subject' => 'Optional I: Additional Mathematics (Code 106)', 'time' => '08:00 - 11:00 AM', 'room' => 'Main Hall B', 'invigilator' => 'Mrs. Sunita Shrestha'],
-    ['date' => '2083-08-29', 'day' => 'Sunday', 'subject' => 'Optional II: Computer Science & AI (Code 107)', 'time' => '08:00 - 10:00 AM (Th)', 'room' => 'Computer Lab Wing', 'invigilator' => 'Mr. Bikram Gurung']
-];
+// Fetch Classes & Subjects from DB
+$cStmt = $pdo->prepare("SELECT id, name FROM classes WHERE school_id = ? ORDER BY numeric_order ASC, id ASC");
+$cStmt->execute([$schoolId]);
+$classes = $cStmt->fetchAll();
+
+$selectedClassId = (int)($_GET['class_id'] ?? ($classes[0]['id'] ?? 0));
+
+$subStmt = $pdo->prepare("
+    SELECT s.*, t.name as invigilator_name
+    FROM subjects s
+    LEFT JOIN teacher_allocations ta ON ta.subject_id = s.id AND ta.school_id = s.school_id AND ta.class_id = s.class_id
+    LEFT JOIN teachers t ON t.id = ta.teacher_id AND t.school_id = s.school_id
+    WHERE s.school_id = ? AND (? = 0 OR s.class_id = ?)
+    ORDER BY s.numeric_order ASC, s.subject_code ASC
+");
+$subStmt->execute([$schoolId, $selectedClassId, $selectedClassId]);
+$subjects = $subStmt->fetchAll();
+
+$schoolInfo = $pdo->prepare("SELECT name FROM schools WHERE id = ? LIMIT 1");
+$schoolInfo->execute([$schoolId]);
+$schoolName = $schoolInfo->fetchColumn() ?: 'School Portal';
 
 require_once 'includes/header.php';
 require_once 'includes/sidebar.php';
@@ -90,26 +101,32 @@ require_once 'includes/topbar.php';
         </tr>
       </thead>
       <tbody class="divide-y divide-slate-100">
-        <?php foreach ($scheduleItems as $item): ?>
-          <tr class="hover:bg-slate-50/80 transition-colors">
-            <td class="py-3 px-4">
-              <div class="font-bold text-slate-900"><?php echo htmlspecialchars($item['date']); ?></div>
-              <div class="text-[11px] text-slate-400 font-semibold"><?php echo htmlspecialchars($item['day']); ?></div>
-            </td>
-            <td class="py-3 px-4 font-bold text-slate-900">
-              <?php echo htmlspecialchars($item['subject']); ?>
-            </td>
-            <td class="py-3 px-3 font-mono font-semibold text-slate-700">
-              <?php echo htmlspecialchars($item['time']); ?>
-            </td>
-            <td class="py-3 px-3 text-slate-600 font-medium">
-              <?php echo htmlspecialchars($item['room']); ?>
-            </td>
-            <td class="py-3 px-4 text-right font-medium text-slate-800">
-              <?php echo htmlspecialchars($item['invigilator']); ?>
-            </td>
+        <?php if (!empty($subjects)): ?>
+          <?php $seq = 1; foreach ($subjects as $sub): ?>
+            <tr class="hover:bg-slate-50/80 transition-colors">
+              <td class="py-3 px-4">
+                <div class="font-bold text-slate-900">Paper #<?php echo $seq++; ?></div>
+                <div class="text-[11px] text-slate-400 font-semibold"><?php echo htmlspecialchars($currentExam['start_date'] ?? 'Scheduled'); ?></div>
+              </td>
+              <td class="py-3 px-4 font-bold text-slate-900">
+                <?php echo htmlspecialchars($sub['name']); ?> (<?php echo htmlspecialchars($sub['subject_code']); ?>)
+              </td>
+              <td class="py-3 px-3 font-mono font-semibold text-slate-700">
+                08:00 - 11:00 AM
+              </td>
+              <td class="py-3 px-3 text-slate-600 font-medium">
+                Main Academic Hall
+              </td>
+              <td class="py-3 px-4 text-right font-medium text-slate-800">
+                <?php echo htmlspecialchars($sub['invigilator_name'] ?? 'Assigned Faculty'); ?>
+              </td>
+            </tr>
+          <?php endforeach; ?>
+        <?php else: ?>
+          <tr>
+            <td colspan="5" class="py-8 text-center text-slate-400">No subjects or exam schedule configured for this class yet.</td>
           </tr>
-        <?php endforeach; ?>
+        <?php endif; ?>
       </tbody>
     </table>
   </div>

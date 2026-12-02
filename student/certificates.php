@@ -38,7 +38,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 $certificates = [];
 try {
     $stmt = $pdo->prepare("
-        SELECT * FROM school_certificates
+        SELECT id, cert_no, COALESCE(certificate_type, cert_type) as certificate_type,
+               purpose as description, issue_date as issued_date, status
+        FROM school_certificates
         WHERE school_id = ? AND student_id = ?
         ORDER BY id DESC
     ");
@@ -46,45 +48,6 @@ try {
     $certificates = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {
     $certificates = [];
-}
-
-// Fallback seed if DB is empty
-if (empty($certificates)) {
-    $certificates = [
-        [
-            'id' => 1,
-            'certificate_type' => 'Certificate of Academic Excellence',
-            'badge' => 'Honor Roll',
-            'badge_color' => 'bg-amber-100 text-amber-800',
-            'icon' => 'award',
-            'icon_color' => 'bg-amber-50 text-amber-600',
-            'description' => 'Awarded for achieving 1st Rank (GPA: 3.92, Distinction) in Class 10 Terminal Examination.',
-            'issued_date' => '2083-05-15',
-            'status' => 'Issued'
-        ],
-        [
-            'id' => 2,
-            'certificate_type' => 'Bonafide Student Certificate',
-            'badge' => 'Official Document',
-            'badge_color' => 'bg-blue-100 text-blue-800',
-            'icon' => 'file-check-2',
-            'icon_color' => 'bg-blue-50 text-blue-600',
-            'description' => 'Institutional verification for Machine Readable Passport (MRP) & National ID card application.',
-            'issued_date' => '2083-04-10',
-            'status' => 'Issued'
-        ],
-        [
-            'id' => 3,
-            'certificate_type' => 'Inter-School Robotics Conclave',
-            'badge' => 'ECA Conclave',
-            'badge_color' => 'bg-purple-100 text-purple-800',
-            'icon' => 'trophy',
-            'icon_color' => 'bg-purple-50 text-purple-600',
-            'description' => '1st Runner-up citation for autonomous micro-controller robot design in Kathmandu Valley Finals.',
-            'issued_date' => '2082-11-20',
-            'status' => 'Issued'
-        ],
-    ];
 }
 
 $csrf_token = generate_csrf_token();

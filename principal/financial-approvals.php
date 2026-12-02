@@ -555,8 +555,7 @@ require_once 'includes/sidebar.php';
       <?php endif; ?>
 
     </div>
-  </main>
-</div>
+  
 
 <!-- Modal: Reject Voucher -->
 <div id="modal-reject-voucher" class="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 hidden">

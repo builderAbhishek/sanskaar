@@ -40,17 +40,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 }
 
 // 2. Fetch KPIs
-$attendanceRate = number_format((float)($student['attendance_rate'] ?? 96.8), 1);
-$currentGpa = $student['gpa'] ?? '3.92';
+$attendanceRate = number_format((float)($student['attendance_rate'] ?? 0), 1);
+$currentGpa = $student['gpa'] ?? 'N/A';
 $feeDue = (float)($student['fee_due'] ?? 0.0);
 
 // Next major exam
 $stmt = $pdo->prepare("SELECT * FROM exams WHERE school_id = ? ORDER BY id DESC LIMIT 1");
 $stmt->execute([$schoolId]);
 $nextExam = $stmt->fetch() ?: [
-    'name' => 'SEE Pre-Board Mock Exam 2083',
-    'start_date' => '2083-08-10',
-    'term' => 'SEE Pre-Board'
+    'name' => 'No Upcoming Exam',
+    'start_date' => 'TBA',
+    'term' => 'N/A'
 ];
 
 // 3. Today's Timetable Schedule

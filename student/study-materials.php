@@ -9,10 +9,8 @@ $class_id = (int)$student['class_id'];
 $materials = [];
 try {
     $stmt = $pdo->prepare("
-        SELECT sm.*, s.subject_name, s.subject_code, t.full_name as teacher_name
+        SELECT sm.*, sm.uploaded_by as teacher_name
         FROM study_materials sm
-        LEFT JOIN subjects s ON s.id = sm.subject_id AND s.school_id = sm.school_id
-        LEFT JOIN teachers t ON t.id = sm.teacher_id AND t.school_id = sm.school_id
         WHERE sm.school_id = ? AND (sm.class_id = ? OR sm.class_id IS NULL OR sm.class_id = 0)
         ORDER BY sm.id DESC
     ");
@@ -20,66 +18,6 @@ try {
     $materials = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {
     $materials = [];
-}
-
-// Fallback seed
-if (empty($materials)) {
-    $materials = [
-        [
-            'id' => 1,
-            'title' => 'CDC Class 10 Math Complete Solution & Formula Sheet',
-            'subject_name' => 'Compulsory Math',
-            'file_size' => '4.8 MB PDF',
-            'description' => 'Includes Coordinate Geometry, Circle Theorems, Quadratic Equations, and SEE model exam question solutions.',
-            'teacher_name' => 'Mrs. Sunita Shrestha',
-            'file_path' => '#'
-        ],
-        [
-            'id' => 2,
-            'title' => 'Class 10 Physics & Chemistry Lab Manual 2083',
-            'subject_name' => 'Science & Tech',
-            'file_size' => '6.2 MB PDF',
-            'description' => 'Circuit diagrams, ray optics lens experiments, and chemical reaction observation logs for 25 Marks practical.',
-            'teacher_name' => 'Prof. Dr. Ram Thapa',
-            'file_path' => '#'
-        ],
-        [
-            'id' => 3,
-            'title' => 'SEE नेपाली व्याकरण सम्पूर्ण मार्गदर्शन (२०८३)',
-            'subject_name' => 'अनिवार्य नेपाली',
-            'file_size' => '3.1 MB PDF',
-            'description' => 'पदवर्ग पहिचान, कारक र विभक्ति, काल र पक्ष, वाच्य, वाक्य संश्लेषण तथा विपरितार्थक/पर्यायवाची शब्द सङ्ग्रह।',
-            'teacher_name' => 'Pt. Dilli Dahal',
-            'file_path' => '#'
-        ],
-        [
-            'id' => 4,
-            'title' => 'CDC SEE Model Essays, Letters & Grammar Blueprint',
-            'subject_name' => 'Compulsory English',
-            'file_size' => '2.9 MB PDF',
-            'description' => 'Curated essays on environmental conservation, technology in Nepal, formal editorial letters, and unseen comprehension passages.',
-            'teacher_name' => 'Mrs. Ananya Bhattarai',
-            'file_path' => '#'
-        ],
-        [
-            'id' => 5,
-            'title' => 'Python 3 Core Concepts & Practical Programming Syllabus',
-            'subject_name' => 'Computer Science & AI',
-            'file_size' => '5.4 MB PDF',
-            'description' => 'Object oriented programming, conditional algorithms, database connections with SQLite, and sample board exam code snippets.',
-            'teacher_name' => 'Mr. Bikram Gurung',
-            'file_path' => '#'
-        ],
-        [
-            'id' => 6,
-            'title' => 'Vectors, Matrix Transformations & Calculus Cheat-Sheet',
-            'subject_name' => 'Optional Math',
-            'file_size' => '3.7 MB PDF',
-            'description' => 'Trigonometric compound angles, transformation matrices, and derivative limit rules with step-by-step CDC proofs.',
-            'teacher_name' => 'Mrs. Sunita Shrestha',
-            'file_path' => '#'
-        ],
-    ];
 }
 
 // Group subjects for filtering

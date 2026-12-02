@@ -48,26 +48,28 @@ $stmt = $pdo->prepare("
     WHERE sub.school_id = ? AND sub.class_id = ?
     ORDER BY sub.id ASC
 ");
-$stmt->execute([$student['id'] ?? 1, $examId, $schoolId, $schoolId, $student['class_id'] ?? 13]);
+$stmt->execute([$student['id'] ?? 0, $examId, $schoolId, $schoolId, $student['class_id'] ?? 0]);
 $marks = $stmt->fetchAll();
 
-// If no marks exist, fallback to seed marks list
-if (empty($marks)) {
-    $stmt = $pdo->prepare("SELECT * FROM subjects WHERE school_id = ? AND class_id = ?");
-    $stmt->execute([$schoolId, $student['class_id'] ?? 13]);
-    $marks = $stmt->fetchAll();
-}
+// Fetch School Info
+$schStmt = $pdo->prepare("SELECT name, address, phone, neb_code FROM schools WHERE id = ? LIMIT 1");
+$schStmt->execute([$schoolId]);
+$schoolInfo = $schStmt->fetch() ?: [];
 
-// Calculate Weighted GPA
+// Calculate Weighted GPA (only from entered marks)
 $totalCredit = 0;
 $weightedPoints = 0;
+$hasAnyMarks = false;
 foreach ($marks as $m) {
-    $ch = (float)($m['credit_hours'] ?? 4.0);
-    $gp = (float)($m['grade_point'] ?? 3.8);
-    $totalCredit += $ch;
-    $weightedPoints += ($ch * $gp);
+    if ($m['theory_marks'] !== null || $m['practical_marks'] !== null) {
+        $hasAnyMarks = true;
+        $ch = (float)($m['credit_hours'] ?? 4.0);
+        $gp = (float)($m['grade_point'] ?? 0.0);
+        $totalCredit += $ch;
+        $weightedPoints += ($ch * $gp);
+    }
 }
-$finalGpa = $totalCredit > 0 ? round($weightedPoints / $totalCredit, 2) : 3.85;
+$finalGpa = ($hasAnyMarks && $totalCredit > 0) ? round($weightedPoints / $totalCredit, 2) : 0.00;
 
 require_once 'includes/header.php';
 require_once 'includes/sidebar.php';
@@ -107,13 +109,13 @@ require_once 'includes/topbar.php';
         KV
       </div>
       <div>
-        <h2 class="text-2xl font-black text-slate-900 tracking-tight">KATHMANDU VALLEY SECONDARY SCHOOL</h2>
-        <p class="text-xs font-bold text-slate-700">काठमाडौं भ्याली माध्यमिक विद्यालय</p>
+        <h2 class="text-2xl font-black text-slate-900 tracking-tight"><?php echo htmlspecialchars(strtoupper($schoolInfo['name'] ?? 'SANSKAAR SCHOOL')); ?></h2>
+        <p class="text-xs font-bold text-slate-700"><?php echo htmlspecialchars($schoolInfo['address'] ?? 'Nepal'); ?></p>
       </div>
     </div>
-    <p class="text-xs text-slate-500">Maharajgunj-3, Kathmandu, Bagmati Province, Nepal • Tel: +977 1 4720911</p>
+    <p class="text-xs text-slate-500"><?php echo htmlspecialchars($schoolInfo['address'] ?? ''); ?> • Tel: <?php echo htmlspecialchars($schoolInfo['phone'] ?? 'N/A'); ?></p>
     <div class="text-[11px] text-slate-500 mt-1 font-semibold">
-      <span>Affiliated to National Examinations Board (NEB)</span> • <span>Institution Code: 27014</span>
+      <span>Affiliated to National Examinations Board (NEB)</span> • <span>Institution Code: <?php echo htmlspecialchars($schoolInfo['neb_code'] ?? 'N/A'); ?></span>
     </div>
     <div class="mt-3 inline-block px-4 py-1 rounded-full bg-slate-900 text-white font-bold text-xs uppercase tracking-wider">
       <?php echo htmlspecialchars($exam['name'] ?? 'First Terminal Examination 2083'); ?> • Academic Session <?php echo htmlspecialchars($exam['academic_year'] ?? '2083-84 BS'); ?>
@@ -160,12 +162,13 @@ require_once 'includes/topbar.php';
         </tr>
       </thead>
       <tbody class="divide-y divide-slate-300">
-        <?php foreach ($marks as $m): 
-          $th = (float)($m['theory_marks'] ?? 68);
-          $pr = (float)($m['practical_marks'] ?? 24);
+        <?php if (!empty($marks)): foreach ($marks as $m): 
+          $isEntered = ($m['theory_marks'] !== null || $m['practical_marks'] !== null);
+          $th = $isEntered ? (float)$m['theory_marks'] : 0;
+          $pr = $isEntered ? (float)$m['practical_marks'] : 0;
           $tot = $th + $pr;
-          $grd = $m['grade'] ?? ($tot >= 90 ? 'A+' : ($tot >= 80 ? 'A' : 'B+'));
-          $gp = (float)($m['grade_point'] ?? ($tot >= 90 ? 4.00 : 3.60));
+          $grd = $isEntered ? ($m['grade'] ?? 'NG') : 'Pending';
+          $gp = $isEntered ? (float)($m['grade_point'] ?? 0.00) : 0.00;
         ?>
           <tr>
             <td class="py-2 px-3 border-r border-slate-300 font-mono font-bold"><?php echo htmlspecialchars($m['subject_code'] ?? 'MTH-103'); ?></td>
@@ -177,7 +180,11 @@ require_once 'includes/topbar.php';
             <td class="py-2 px-2 text-center border-r border-slate-300 font-black text-slate-900"><?php echo $grd; ?></td>
             <td class="py-2 px-2 text-center font-mono font-bold"><?php echo number_format($gp, 2); ?></td>
           </tr>
-        <?php endforeach; ?>
+        <?php endforeach; else: ?>
+          <tr>
+            <td colspan="8" class="py-6 text-center text-slate-400">No subjects or marks found for this student/exam.</td>
+          </tr>
+        <?php endif; ?>
       </tbody>
       <tfoot class="bg-slate-50 border-t-2 border-slate-900 font-bold">
         <tr>

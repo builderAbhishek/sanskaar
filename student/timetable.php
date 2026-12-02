@@ -10,10 +10,10 @@ $section_id = (int)$student['section_id'];
 $class_info = null;
 try {
     $stmt = $pdo->prepare("
-        SELECT c.class_name, s.section_name, t.full_name as class_teacher_name, t.phone as teacher_phone
+        SELECT c.name as class_name, s.name as section_name, t.name as class_teacher_name, t.phone as teacher_phone
         FROM classes c
         LEFT JOIN sections s ON s.id = ? AND s.school_id = c.school_id
-        LEFT JOIN teachers t ON (t.id = s.class_teacher_id OR t.id = c.class_teacher_id) AND t.school_id = c.school_id
+        LEFT JOIN teachers t ON t.id = s.class_teacher_id AND t.school_id = c.school_id
         WHERE c.id = ? AND c.school_id = ?
         LIMIT 1
     ");
@@ -23,91 +23,33 @@ try {
     // Fallback gracefully
 }
 
-$display_class = htmlspecialchars($class_info['class_name'] ?? $student['class_name'] ?? 'Class 10');
+$display_class = htmlspecialchars($class_info['class_name'] ?? $student['class_name'] ?? 'Assigned Class');
 $display_section = htmlspecialchars($class_info['section_name'] ?? $student['section_name'] ?? 'A');
-$class_teacher = htmlspecialchars($class_info['class_teacher_name'] ?? 'Mrs. Sunita Shrestha');
+$class_teacher = htmlspecialchars($class_info['class_teacher_name'] ?? 'Class Teacher');
 
 // Fetch timetable entries for this class/section
 $timetable_grid = [];
 try {
     $stmt = $pdo->prepare("
-        SELECT tt.*, sub.subject_name, sub.subject_code, t.full_name as teacher_name
+        SELECT tt.*
         FROM timetables tt
-        LEFT JOIN subjects sub ON sub.id = tt.subject_id AND sub.school_id = tt.school_id
-        LEFT JOIN teachers t ON t.id = tt.teacher_id AND t.school_id = tt.school_id
-        WHERE tt.school_id = ? AND tt.class_id = ? AND (tt.section_id = ? OR tt.section_id = 0 OR tt.section_id IS NULL)
-        ORDER BY FIELD(tt.day_of_week, 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'), tt.start_time ASC
+        WHERE tt.school_id = ? AND tt.class_id = ? AND (tt.section_id = ? OR tt.section_id = 0 OR tt.section_id IS NULL) AND tt.status = 'Active'
+        ORDER BY FIELD(tt.day_of_week, 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'), tt.period_no ASC
     ");
     $stmt->execute([$school_id, $class_id, $section_id]);
     $raw_routine = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     foreach ($raw_routine as $row) {
         $day = ucfirst(strtolower(trim($row['day_of_week'])));
-        $timetable_grid[$day][] = $row;
+        $pIdx = max(0, (int)($row['period_no'] ?? 1) - 1);
+        $timetable_grid[$day][$pIdx] = $row;
     }
 } catch (Exception $e) {
     $timetable_grid = [];
 }
 
 $days_order = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
-
-// Default period structure if custom periods are not defined
-$default_periods = [
-    'Sunday' => [
-        ['name' => 'Comp. Math', 'teacher' => 'Mrs. Sunita', 'color' => 'text-blue-700'],
-        ['name' => 'Physics', 'teacher' => 'Lab 1', 'color' => 'text-emerald-700'],
-        ['name' => 'English', 'teacher' => 'Mrs. Ananya', 'color' => 'text-purple-700'],
-        ['name' => 'नेपाली', 'teacher' => 'Pt. Dilli', 'color' => 'text-slate-800'],
-        ['name' => 'Opt. Math', 'teacher' => 'Mrs. Sunita', 'color' => 'text-blue-700'],
-        ['name' => 'Computer / AI', 'teacher' => 'IT Lab', 'color' => 'text-[#E8752F]'],
-        ['name' => 'Social Studies', 'teacher' => 'Mr. Deepak', 'color' => 'text-slate-800'],
-    ],
-    'Monday' => [
-        ['name' => 'Chemistry', 'teacher' => 'Chem Lab', 'color' => 'text-emerald-700'],
-        ['name' => 'Comp. Math', 'teacher' => 'Mrs. Sunita', 'color' => 'text-blue-700'],
-        ['name' => 'नेपाली', 'teacher' => 'Pt. Dilli', 'color' => 'text-slate-800'],
-        ['name' => 'English', 'teacher' => 'Mrs. Ananya', 'color' => 'text-purple-700'],
-        ['name' => 'Social Studies', 'teacher' => 'Mr. Deepak', 'color' => 'text-slate-800'],
-        ['name' => 'Opt. Math', 'teacher' => 'Mrs. Sunita', 'color' => 'text-blue-700'],
-        ['name' => 'Library Research', 'teacher' => 'Library', 'color' => 'text-teal-700'],
-    ],
-    'Tuesday' => [
-        ['name' => 'Comp. Math', 'teacher' => 'Mrs. Sunita', 'color' => 'text-blue-700'],
-        ['name' => 'Biology', 'teacher' => 'Bio Lab', 'color' => 'text-emerald-700'],
-        ['name' => 'English', 'teacher' => 'Mrs. Ananya', 'color' => 'text-purple-700'],
-        ['name' => 'Computer / AI', 'teacher' => 'IT Lab', 'color' => 'text-[#E8752F]'],
-        ['name' => 'Social Studies', 'teacher' => 'Mr. Deepak', 'color' => 'text-slate-800'],
-        ['name' => 'नेपाली', 'teacher' => 'Pt. Dilli', 'color' => 'text-slate-800'],
-        ['name' => 'Physical Ed / Games', 'teacher' => 'Ground', 'color' => 'text-rose-700'],
-    ],
-    'Wednesday' => [
-        ['name' => 'Physics', 'teacher' => 'Lab 1', 'color' => 'text-emerald-700'],
-        ['name' => 'Comp. Math', 'teacher' => 'Mrs. Sunita', 'color' => 'text-blue-700'],
-        ['name' => 'Opt. Math', 'teacher' => 'Mrs. Sunita', 'color' => 'text-blue-700'],
-        ['name' => 'English', 'teacher' => 'Mrs. Ananya', 'color' => 'text-purple-700'],
-        ['name' => 'Social Studies', 'teacher' => 'Mr. Deepak', 'color' => 'text-slate-800'],
-        ['name' => 'Chemistry', 'teacher' => 'Room 304', 'color' => 'text-emerald-700'],
-        ['name' => 'Debate & Club', 'teacher' => 'Hall', 'color' => 'text-amber-700'],
-    ],
-    'Thursday' => [
-        ['name' => 'Comp. Math', 'teacher' => 'Mrs. Sunita', 'color' => 'text-blue-700'],
-        ['name' => 'Biology', 'teacher' => 'Bio Lab', 'color' => 'text-emerald-700'],
-        ['name' => 'Computer / AI', 'teacher' => 'IT Lab', 'color' => 'text-[#E8752F]'],
-        ['name' => 'नेपाली', 'teacher' => 'Pt. Dilli', 'color' => 'text-slate-800'],
-        ['name' => 'Opt. Math', 'teacher' => 'Mrs. Sunita', 'color' => 'text-blue-700'],
-        ['name' => 'English', 'teacher' => 'Mrs. Ananya', 'color' => 'text-purple-700'],
-        ['name' => 'SEE Revision', 'teacher' => 'Room 304', 'color' => 'text-indigo-700'],
-    ],
-    'Friday' => [
-        ['name' => 'SEE Mock Test', 'teacher' => 'Math / Eng', 'color' => 'text-amber-700'],
-        ['name' => 'Science Mock', 'teacher' => 'Lab Practice', 'color' => 'text-emerald-700'],
-        ['name' => 'ECA Arts', 'teacher' => 'Auditorium', 'color' => 'text-purple-700'],
-        ['name' => 'Music & Vocal', 'teacher' => 'Mr. Subash', 'color' => 'text-rose-700'],
-        ['name' => 'Clean Campus', 'teacher' => 'House Captains', 'color' => 'text-slate-700'],
-        ['name' => 'Early Dispersal (02:30 PM)', 'teacher' => 'Weekend', 'color' => 'text-slate-500'],
-        ['name' => 'Weekend Study', 'teacher' => 'Self Review', 'color' => 'text-slate-400'],
-    ],
-];
+$default_periods = [];
 
 $page_title = "Class Routine & Timetable";
 $current_page = "timetable";
@@ -287,25 +229,20 @@ require_once __DIR__ . '/includes/topbar.php';
       <?php
       try {
           $stmt = $pdo->prepare("
-              SELECT sub.subject_name, sub.subject_code, sub.credit_hours, t.full_name as teacher_name, t.phone as teacher_phone
+              SELECT sub.name as subject_name, sub.subject_code, sub.credit_hours, t.name as teacher_name, t.phone as teacher_phone
               FROM subjects sub
-              LEFT JOIN teachers t ON t.id = sub.teacher_id AND t.school_id = sub.school_id
-              WHERE sub.school_id = ? AND (sub.class_id = ? OR sub.class_id IS NULL OR sub.class_id = 0)
-              ORDER BY sub.subject_name ASC
+              LEFT JOIN teacher_allocations ta ON ta.subject_id = sub.id AND ta.school_id = sub.school_id AND ta.class_id = sub.class_id
+              LEFT JOIN teachers t ON t.id = ta.teacher_id AND t.school_id = sub.school_id
+              WHERE sub.school_id = ? AND (sub.class_id = ? OR sub.class_id IS NULL OR sub.class_id = 0) AND sub.status = 'Active'
+              ORDER BY sub.numeric_order ASC, sub.name ASC
           ");
           $stmt->execute([$school_id, $class_id]);
           $enrolled_subs = $stmt->fetchAll(PDO::FETCH_ASSOC);
-          if (empty($enrolled_subs)) {
-              $enrolled_subs = [
-                  ['subject_name' => 'Compulsory Mathematics', 'subject_code' => 'MTH-101', 'credit_hours' => 5, 'teacher_name' => 'Mrs. Sunita Shrestha', 'teacher_phone' => '9841234567'],
-                  ['subject_name' => 'Science & Technology', 'subject_code' => 'SCI-102', 'credit_hours' => 5, 'teacher_name' => 'Mr. Ramesh Karki', 'teacher_phone' => '9851029384'],
-                  ['subject_name' => 'English Language', 'subject_code' => 'ENG-103', 'credit_hours' => 4, 'teacher_name' => 'Mrs. Ananya Sharma', 'teacher_phone' => '9812345678'],
-                  ['subject_name' => 'नेपाली (Nepali)', 'subject_code' => 'NEP-104', 'credit_hours' => 4, 'teacher_name' => 'Pt. Dilli Prasad', 'teacher_phone' => '9860123456'],
-                  ['subject_name' => 'Social Studies', 'subject_code' => 'SOC-105', 'credit_hours' => 4, 'teacher_name' => 'Mr. Deepak Thapa', 'teacher_phone' => '9849876543'],
-                  ['subject_name' => 'Optional Mathematics', 'subject_code' => 'OPT-106', 'credit_hours' => 4, 'teacher_name' => 'Mrs. Sunita Shrestha', 'teacher_phone' => '9841234567'],
-                  ['subject_name' => 'Computer Science & AI', 'subject_code' => 'CS-107', 'credit_hours' => 4, 'teacher_name' => 'Er. Bikash Adhikari', 'teacher_phone' => '9801122334'],
-              ];
-          }
+          if (empty($enrolled_subs)):
+      ?>
+        <div class="col-span-full text-center py-6 text-xs text-slate-400">No subjects assigned to this class yet.</div>
+      <?php
+          endif;
           foreach ($enrolled_subs as $s):
       ?>
         <div class="p-3.5 bg-slate-50 hover:bg-orange-50/30 rounded-xl border border-slate-200/80 transition-all flex flex-col justify-between">

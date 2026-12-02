@@ -9,7 +9,9 @@ $student_id = (int)$student['id'];
 $receipts = [];
 try {
     $stmt = $pdo->prepare("
-        SELECT * FROM fee_invoices 
+        SELECT id, receipt_no, COALESCE(quarter, quarter_term, invoice_no) as title,
+               payment_date as paid_date, payment_mode as payment_method, paid_amount, status
+        FROM fee_invoices 
         WHERE school_id = ? AND student_id = ? AND (status = 'Paid' OR paid_amount > 0)
         ORDER BY id DESC
     ");
@@ -17,39 +19,6 @@ try {
     $receipts = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {
     $receipts = [];
-}
-
-// Fallback seed if empty
-if (empty($receipts)) {
-    $receipts = [
-        [
-            'id' => 102,
-            'receipt_no' => 'REC-2083-4414',
-            'title' => 'Quarter 3 Installment (Shrawan – Ashwin)',
-            'paid_date' => '2083-04-26',
-            'payment_method' => 'ConnectIPS',
-            'paid_amount' => 22000,
-            'status' => 'Paid'
-        ],
-        [
-            'id' => 103,
-            'receipt_no' => 'REC-2083-2190',
-            'title' => 'Quarter 2 Installment (Jestha – Ashadh)',
-            'paid_date' => '2083-02-15',
-            'payment_method' => 'eSewa',
-            'paid_amount' => 22000,
-            'status' => 'Paid'
-        ],
-        [
-            'id' => 104,
-            'receipt_no' => 'REC-2083-0104',
-            'title' => 'Quarter 1 & Session Registration',
-            'paid_date' => '2083-01-08',
-            'payment_method' => 'Khalti',
-            'paid_amount' => 22000,
-            'status' => 'Paid'
-        ]
-    ];
 }
 
 $page_title = "Fee Receipts";

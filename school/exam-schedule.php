@@ -12,9 +12,16 @@ $examStmt = $pdo->prepare("SELECT * FROM exams WHERE school_id = ? ORDER BY id D
 $examStmt->execute([$schoolId]);
 $currentExam = $examStmt->fetch();
 
-// Fetch subjects for Class 10 (SEE)
-$subStmt = $pdo->prepare("SELECT * FROM subjects WHERE school_id = ? AND class_id = 13 ORDER BY subject_code ASC");
-$subStmt->execute([$schoolId]);
+// Fetch classes dynamically
+$cStmt = $pdo->prepare("SELECT id, name FROM classes WHERE school_id = ? ORDER BY numeric_order ASC, id ASC");
+$cStmt->execute([$schoolId]);
+$classes = $cStmt->fetchAll();
+
+$selectedClassId = (int)($_GET['class_id'] ?? ($classes[0]['id'] ?? 0));
+
+// Fetch subjects for selected class
+$subStmt = $pdo->prepare("SELECT * FROM subjects WHERE school_id = ? AND (? = 0 OR class_id = ?) ORDER BY subject_code ASC");
+$subStmt->execute([$schoolId, $selectedClassId, $selectedClassId]);
 $subjects = $subStmt->fetchAll();
 
 require_once 'includes/header.php';

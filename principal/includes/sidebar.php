@@ -67,27 +67,27 @@ $principalNav = [
     "titleKey" => "COMMUNICATION",
     "items" => [
       [ "id" => "notices", "label" => "Notice Board", "icon" => "bell", "href" => "notices.php", "badge" => (string)$sb_notices_count . " New", "badgeColor" => "rose" ],
-      [ "id" => "circulars", "label" => "Official Circulars", "icon" => "mail", "href" => "circulars.php" ]
+    //   [ "id" => "circulars", "label" => "Official Circulars", "icon" => "mail", "href" => "circulars.php" ]
     ]
   ],
-  [
-    "titleKey" => "REPORTS",
-    "items" => [
-      [ "id" => "academic-reports", "label" => "Academic Reports & EMIS", "icon" => "bar-chart-3", "href" => "academic-reports.php" ]
-    ]
-  ],
-  [
-    "titleKey" => "SMART TOOLS",
-    "items" => [
-      [ "id" => "ai-insights", "label" => "AI Pedagogy Insights", "icon" => "sparkles", "href" => "ai-insights.php", "badge" => "AI", "badgeColor" => "orange" ]
-    ]
-  ],
+//   [
+//     "titleKey" => "REPORTS",
+//     "items" => [
+//       [ "id" => "academic-reports", "label" => "Academic Reports & EMIS", "icon" => "bar-chart-3", "href" => "academic-reports.php" ]
+//     ]
+//   ],
+//   [
+//     "titleKey" => "SMART TOOLS",
+//     "items" => [
+//       [ "id" => "ai-insights", "label" => "AI Pedagogy Insights", "icon" => "sparkles", "href" => "ai-insights.php", "badge" => "AI", "badgeColor" => "orange" ]
+//     ]
+//   ],
   [
     "titleKey" => "ADMINISTRATION",
     "items" => [
       [ "id" => "school-profile", "label" => "Institutional Profile", "icon" => "building", "href" => "school-profile.php" ],
-      [ "id" => "academic-session", "label" => "Academic Sessions", "icon" => "calendar-days", "href" => "academic-session.php" ],
-      [ "id" => "admissions", "label" => "New Admissions", "icon" => "user-plus", "href" => "admissions.php" ],
+    //   [ "id" => "academic-session", "label" => "Academic Sessions", "icon" => "calendar-days", "href" => "academic-session.php" ],
+    //   [ "id" => "admissions", "label" => "New Admissions", "icon" => "user-plus", "href" => "admissions.php" ],
       [ "id" => "promotions", "label" => "Grade Promotions", "icon" => "trending-up", "href" => "promotions.php" ],
       [ "id" => "certificates", "label" => "Certificate Studio", "icon" => "award", "href" => "certificates.php" ]
     ]

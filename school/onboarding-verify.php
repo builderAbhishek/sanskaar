@@ -1,15 +1,24 @@
 <?php
 // school/onboarding-verify.php - School Manager First-Time Profile Verification & Onboarding Completion
 define('SANSKAAR_ONBOARDING_VERIFY_PAGE', true);
-require_once __DIR__ . '/../config/auth_service.php';
-require_once __DIR__ . '/includes/db.php';
+require_once './../config/auth_service.php';
+require_once './includes/db.php';
 
 school_auth_check();
 
-$schoolId = get_school_id();
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+$schoolId = (int)(
+    $_SESSION['school_id']
+    ?? ($_SESSION['user_school_id']
+    ?? ($_SESSION['active_school_id']
+    ?? (function_exists('get_school_id') ? get_school_id() : 0)))
+);
+
 $managerId = (int)($_SESSION['manager_id'] ?? ($_SESSION['staff_id'] ?? 0));
 
-// If already completed onboarding, redirect to dashboard
 if (empty($_SESSION['must_change_password'])) {
     school_redirect('index.php');
 }
@@ -19,34 +28,53 @@ $pageTitle = 'Institutional Verification';
 $breadcrumb = 'Onboarding';
 $error = '';
 
-// Fetch manager record
-$stmt = $pdo->prepare("SELECT id, school_id, employee_code, name, email, phone, designation, status, password_changed_at FROM managers WHERE id = ? AND school_id = ? LIMIT 1");
-$stmt->execute([$managerId, $schoolId]);
-$manager = $stmt->fetch();
-
-if (!$manager) {
-    // Legacy fallback check
-    $stmt = $pdo->prepare("SELECT id, school_id, staff_code as employee_code, name, email, phone, designation, status FROM staff_members WHERE id = ? AND school_id = ? LIMIT 1");
+$manager = false;
+if ($managerId > 0 && $schoolId > 0) {
+    $stmt = $pdo->prepare("SELECT id, school_id, employee_code, name, email, phone, designation, status, password_changed_at FROM managers WHERE id = ? AND school_id = ? LIMIT 1");
     $stmt->execute([$managerId, $schoolId]);
-    $manager = $stmt->fetch();
+    $manager = $stmt->fetch(PDO::FETCH_ASSOC);
+} elseif ($managerId > 0) {
+    $stmt = $pdo->prepare("SELECT id, school_id, employee_code, name, email, phone, designation, status, password_changed_at FROM managers WHERE id = ? LIMIT 1");
+    $stmt->execute([$managerId]);
+    $manager = $stmt->fetch(PDO::FETCH_ASSOC);
 }
 
-// Fetch institutional school particulars
+if (!$manager && $managerId > 0) {
+    if ($schoolId > 0) {
+        $stmt = $pdo->prepare("SELECT id, school_id, staff_code as employee_code, name, email, phone, designation, status FROM staff_members WHERE id = ? AND school_id = ? LIMIT 1");
+        $stmt->execute([$managerId, $schoolId]);
+    } else {
+        $stmt = $pdo->prepare("SELECT id, school_id, staff_code as employee_code, name, email, phone, designation, status FROM staff_members WHERE id = ? LIMIT 1");
+        $stmt->execute([$managerId]);
+    }
+    $manager = $stmt->fetch(PDO::FETCH_ASSOC);
+}
+
+if ($manager && !empty($manager['school_id'])) {
+    $schoolId = (int)$manager['school_id'];
+    $_SESSION['school_id'] = $schoolId;
+}
+
+if (!$manager || $schoolId <= 0) {
+    school_flash('error', 'Manager or school session context is missing. Please sign in again.');
+    school_redirect('logout.php');
+}
+
+$effectiveManagerId = (int)($manager['id'] ?? $managerId);
+
 $schStmt = $pdo->prepare("SELECT id, school_code, name, province, city, address, phone, email, contact_person, status FROM schools WHERE id = ? LIMIT 1");
 $schStmt->execute([$schoolId]);
-$school = $schStmt->fetch() ?: [];
+$school = $schStmt->fetch(PDO::FETCH_ASSOC) ?: [];
 
-// Fetch school settings
 $setStmt = $pdo->prepare("SELECT academic_calendar, currency, default_language, timezone FROM school_settings WHERE school_id = ? LIMIT 1");
 $setStmt->execute([$schoolId]);
-$settings = $setStmt->fetch() ?: [
+$settings = $setStmt->fetch(PDO::FETCH_ASSOC) ?: [
     'academic_calendar' => 'Bikram Sambat (B.S.) / वि.सं.',
     'currency' => 'NPR (रू) - Nepalese Rupee',
     'default_language' => 'English (Nepal)',
     'timezone' => 'Asia/Kathmandu (NPT GMT+5:45)'
 ];
 
-// Handle Verification Form Submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $submittedToken = $_POST['csrf_token'] ?? '';
     $storedToken = $_SESSION['csrf_token'] ?? '';
@@ -62,26 +90,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (empty($name)) {
             $error = 'Manager Full Name is required.';
+        } elseif ($phone !== '' && !preg_match('/^[0-9+\-\s()]{7,20}$/', $phone)) {
+            $error = 'Please enter a valid phone number.';
         } elseif (!$ack) {
             $error = 'Please acknowledge and confirm your assigned institutional identity before proceeding.';
         } else {
             try {
-                // Update personal contact info
                 $upStmt = $pdo->prepare("UPDATE managers SET name = ?, phone = ?, updated_at = NOW() WHERE id = ? AND school_id = ?");
-                $upStmt->execute([$name, $phone, $managerId, $schoolId]);
+                $upStmt->execute([$name, $phone, $effectiveManagerId, $schoolId]);
 
                 try {
-                    $upLegacy = $pdo->prepare("UPDATE staff_members SET name = ?, phone = ? WHERE id = ? AND school_id = ?");
-                    $upLegacy->execute([$name, $phone, $managerId, $schoolId]);
+                    $upLegacy = $pdo->prepare("UPDATE staff_members SET name = ?, phone = ? WHERE school_id = ? AND (email = ? OR staff_code = ?)");
+                    $upLegacy->execute([$name, $phone, $schoolId, $manager['email'] ?? '', $manager['employee_code'] ?? '']);
                 } catch (\Throwable $t) {}
 
                 $_SESSION['staff_name'] = $name;
 
-                // Complete onboarding
-                sanskaar_v2_complete_onboarding($pdo, 'School_Manager', $managerId, $schoolId);
-
-                // Audit log
-                school_log($pdo, $schoolId, $managerId, "School Manager '$name' completed first-time profile verification & onboarding", 'Onboarding');
+                sanskaar_v2_complete_onboarding($pdo, 'School_Manager', $effectiveManagerId, $schoolId);
+                school_log($pdo, $schoolId, $effectiveManagerId, "School Manager '$name' completed first-time profile verification & onboarding", 'Onboarding');
 
                 school_flash('success', "Welcome to Sanskaar ERP! School Manager onboarding is complete. Your institutional portal is now fully unlocked.");
                 school_redirect('index.php');
@@ -92,21 +118,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+$campusLocation = implode(', ', array_filter([
+    trim($school['city'] ?? ''),
+    trim($school['province'] ?? '')
+]));
+
 require_once 'includes/header.php';
 require_once 'includes/sidebar.php';
 ?>
-<div id="main-wrapper" class="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+<div id="main-wrapper" class="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto bg-slate-50/70">
   <?php require_once 'includes/topbar.php'; ?>
-  <main class="flex-1 overflow-y-auto overflow-x-hidden bg-slate-50/70 p-4 sm:p-6 lg:p-8">
+  <main class="flex-1 p-4 sm:p-6 lg:p-8">
     <div class="max-w-4xl mx-auto w-full space-y-6">
 
-      <!-- Header -->
       <div>
         <h1 class="text-2xl font-black text-slate-900 tracking-tight">Institutional Verification & Account Onboarding</h1>
         <p class="text-xs text-slate-500 mt-1">Step 3 of 4: Review and verify your manager profile and assigned school identity.</p>
       </div>
 
-      <!-- 4-Step Onboarding Progress Indicator -->
       <div class="p-4 bg-white rounded-2xl border border-slate-200/80 shadow-sm">
         <div class="flex items-center justify-between max-w-lg mx-auto text-xs font-semibold">
           <div class="flex items-center gap-1.5 text-emerald-600">
@@ -134,15 +163,13 @@ require_once 'includes/sidebar.php';
       <?php if (!empty($error)): ?>
       <div class="p-4 rounded-2xl border border-rose-200 bg-rose-50 text-rose-800 text-xs font-medium flex items-center gap-2">
         <i data-lucide="alert-circle" class="w-4 h-4 text-rose-600 shrink-0"></i>
-        <span><?php echo htmlspecialchars($error); ?></span>
+        <span><?php echo htmlspecialchars($error, ENT_QUOTES, 'UTF-8'); ?></span>
       </div>
       <?php endif; ?>
 
-      <!-- Verification Form -->
       <form method="POST" action="onboarding-verify.php" class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 sm:p-8 space-y-6">
         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
 
-        <!-- Section 1: Manager Personal Particulars -->
         <div class="border-b border-slate-100 pb-4">
           <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
             <i data-lucide="user-check" class="w-4 h-4 text-indigo-600"></i>
@@ -186,7 +213,6 @@ require_once 'includes/sidebar.php';
           </div>
         </div>
 
-        <!-- Section 2: Assigned School Identity -->
         <div class="border-t border-slate-100 pt-5">
           <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4 flex items-center gap-2">
             <i data-lucide="building-2" class="w-4 h-4 text-indigo-600"></i>
@@ -197,27 +223,26 @@ require_once 'includes/sidebar.php';
             <div class="p-3.5 bg-slate-50 rounded-2xl border border-slate-100">
               <span class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider">Institution Name</span>
               <span class="text-xs font-bold text-slate-900 mt-1 block">
-                <?php echo htmlspecialchars($school['name'] ?? 'Assigned School'); ?>
+                <?php echo htmlspecialchars($school['name'] ?? ($_SESSION['school_name'] ?? 'Assigned School'), ENT_QUOTES, 'UTF-8'); ?>
               </span>
             </div>
 
             <div class="p-3.5 bg-slate-50 rounded-2xl border border-slate-100">
               <span class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider">School Code (EMIS)</span>
               <span class="text-xs font-bold text-indigo-700 mt-1 block font-mono">
-                <?php echo htmlspecialchars($school['school_code'] ?? ''); ?>
+                <?php echo htmlspecialchars($school['school_code'] ?? ($_SESSION['school_code'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
               </span>
             </div>
 
             <div class="p-3.5 bg-slate-50 rounded-2xl border border-slate-100">
               <span class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider">Campus Location</span>
               <span class="text-xs font-bold text-slate-700 mt-1 block truncate">
-                <?php echo htmlspecialchars(($school['city'] ?? '') . ', ' . ($school['province'] ?? '')); ?>
+                <?php echo htmlspecialchars($campusLocation !== '' ? $campusLocation : 'Not specified', ENT_QUOTES, 'UTF-8'); ?>
               </span>
             </div>
           </div>
         </div>
 
-        <!-- Section 3: School Configuration Overview -->
         <div class="border-t border-slate-100 pt-5">
           <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4 flex items-center gap-2">
             <i data-lucide="settings" class="w-4 h-4 text-indigo-600"></i>
@@ -227,30 +252,29 @@ require_once 'includes/sidebar.php';
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div class="p-3 bg-slate-50/70 rounded-xl border border-slate-100">
               <span class="block text-[10px] font-bold text-slate-400 uppercase">Calendar</span>
-              <span class="font-semibold text-slate-800 mt-0.5 block truncate"><?php echo htmlspecialchars($settings['academic_calendar']); ?></span>
+              <span class="font-semibold text-slate-800 mt-0.5 block truncate"><?php echo htmlspecialchars($settings['academic_calendar'], ENT_QUOTES, 'UTF-8'); ?></span>
             </div>
             <div class="p-3 bg-slate-50/70 rounded-xl border border-slate-100">
               <span class="block text-[10px] font-bold text-slate-400 uppercase">Currency</span>
-              <span class="font-semibold text-slate-800 mt-0.5 block"><?php echo htmlspecialchars($settings['currency']); ?></span>
+              <span class="font-semibold text-slate-800 mt-0.5 block"><?php echo htmlspecialchars($settings['currency'], ENT_QUOTES, 'UTF-8'); ?></span>
             </div>
             <div class="p-3 bg-slate-50/70 rounded-xl border border-slate-100">
               <span class="block text-[10px] font-bold text-slate-400 uppercase">Language</span>
-              <span class="font-semibold text-slate-800 mt-0.5 block"><?php echo htmlspecialchars($settings['default_language']); ?></span>
+              <span class="font-semibold text-slate-800 mt-0.5 block"><?php echo htmlspecialchars($settings['default_language'], ENT_QUOTES, 'UTF-8'); ?></span>
             </div>
             <div class="p-3 bg-slate-50/70 rounded-xl border border-slate-100">
               <span class="block text-[10px] font-bold text-slate-400 uppercase">Timezone</span>
-              <span class="font-semibold text-slate-800 mt-0.5 block truncate"><?php echo htmlspecialchars($settings['timezone']); ?></span>
+              <span class="font-semibold text-slate-800 mt-0.5 block truncate"><?php echo htmlspecialchars($settings['timezone'], ENT_QUOTES, 'UTF-8'); ?></span>
             </div>
           </div>
         </div>
 
-        <!-- Section 4: Acknowledgment Checkbox -->
         <div class="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-100 space-y-3">
           <div class="flex items-start gap-3">
             <input type="checkbox" id="acknowledge_school" name="acknowledge_school" value="1" required
                    class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
             <label for="acknowledge_school" class="text-xs text-slate-700 leading-relaxed font-medium">
-              I verify that my manager contact information is accurate and confirm my role and administrative assignment for <strong><?php echo htmlspecialchars($school['name'] ?? 'this institution'); ?></strong>.
+              I verify that my manager contact information is accurate and confirm my role and administrative assignment for <strong><?php echo htmlspecialchars($school['name'] ?? ($_SESSION['school_name'] ?? 'this institution'), ENT_QUOTES, 'UTF-8'); ?></strong>.
             </label>
           </div>
         </div>
@@ -265,7 +289,7 @@ require_once 'includes/sidebar.php';
           </button>
         </div>
       </form>
+
     </div>
   </main>
-</div>
 <?php require_once 'includes/footer.php'; ?>

@@ -105,17 +105,17 @@
   <script>
     function handleLogin(e) {
       e.preventDefault();
-      SanskaarToast.show('Authenticating Super Admin...', 'info');
+      SanskaarToast.show('Redirecting to Platform Admin Login...', 'info');
       setTimeout(() => {
-        window.location.href = '../admin/index.html';
-      }, 500);
+        window.location.href = '../admin/login.php';
+      }, 300);
     }
 
     function demoLogin() {
-      SanskaarToast.show('Logging in as Platform Super Administrator...', 'success');
+      SanskaarToast.show('Redirecting to Platform Admin Login...', 'success');
       setTimeout(() => {
-        window.location.href = '../admin/index.html';
-      }, 400);
+        window.location.href = '../admin/login.php';
+      }, 300);
     }
 
     document.addEventListener('DOMContentLoaded', () => {

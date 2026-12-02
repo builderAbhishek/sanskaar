@@ -19,15 +19,17 @@ function get_cdc_grade($pct) {
 
 // Fetch marks from DB
 $results_list = [];
-$exam_name = "Term II Examination 2083 B.S.";
+$exam_name = "Terminal Examination";
 try {
     $stmt = $pdo->prepare("
-        SELECT em.*, s.subject_name, s.subject_code, COALESCE(s.credit_hours, 4) as credit_hours, e.exam_name
+        SELECT em.*, s.name as subject_name, s.subject_code, COALESCE(s.credit_hours, 4) as credit_hours,
+               (COALESCE(s.theory_full_marks, 75) + COALESCE(s.practical_full_marks, 25)) as max_marks,
+               e.name as exam_name
         FROM exam_marks em
         LEFT JOIN subjects s ON s.id = em.subject_id AND s.school_id = em.school_id
         LEFT JOIN exams e ON e.id = em.exam_id AND e.school_id = em.school_id
         WHERE em.school_id = ? AND em.student_id = ?
-        ORDER BY s.id ASC
+        ORDER BY s.numeric_order ASC, s.id ASC
     ");
     $stmt->execute([$school_id, $student_id]);
     $results_list = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -36,19 +38,6 @@ try {
     }
 } catch (Exception $e) {
     $results_list = [];
-}
-
-// Fallback seed
-if (empty($results_list)) {
-    $results_list = [
-        ['subject_code' => 'NEP-101', 'subject_name' => 'अनिवार्य नेपाली (Compulsory Nepali)', 'credit_hours' => 4.0, 'theory' => 68, 'practical' => 24, 'total' => 92, 'max' => 100],
-        ['subject_code' => 'ENG-102', 'subject_name' => 'Compulsory English', 'credit_hours' => 4.0, 'theory' => 71, 'practical' => 24, 'total' => 95, 'max' => 100],
-        ['subject_code' => 'MTH-103', 'subject_name' => 'Compulsory Mathematics', 'credit_hours' => 5.0, 'theory' => 74, 'practical' => 25, 'total' => 99, 'max' => 100],
-        ['subject_code' => 'SCI-104', 'subject_name' => 'Science & Technology (विज्ञान तथा प्रविधि)', 'credit_hours' => 5.0, 'theory' => 72, 'practical' => 24, 'total' => 96, 'max' => 100],
-        ['subject_code' => 'SOC-105', 'subject_name' => 'Social Studies & Human Values (सामाजिक अध्ययन)', 'credit_hours' => 4.0, 'theory' => 67, 'practical' => 23, 'total' => 90, 'max' => 100],
-        ['subject_code' => 'OPM-106', 'subject_name' => 'Optional I: Additional Mathematics', 'credit_hours' => 4.0, 'theory' => 70, 'practical' => 24, 'total' => 94, 'max' => 100],
-        ['subject_code' => 'CSC-107', 'subject_name' => 'Optional II: Computer Science & AI', 'credit_hours' => 4.0, 'theory' => 48, 'practical' => 49, 'total' => 97, 'max' => 100],
-    ];
 }
 
 $grand_total = 0;

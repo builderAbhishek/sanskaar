@@ -105,17 +105,17 @@
   <script>
     function handleLogin(e) {
       e.preventDefault();
-      SanskaarToast.show('Logging in Aarav Shrestha...', 'info');
+      SanskaarToast.show('Redirecting to Student Portal Login...', 'info');
       setTimeout(() => {
-        window.location.href = '../student/index.html';
-      }, 500);
+        window.location.href = '../student/login.php';
+      }, 300);
     }
 
     function demoLogin() {
-      SanskaarToast.show('Signing in as Aarav Shrestha (Class 10-A)...', 'success');
+      SanskaarToast.show('Redirecting to Student Portal Login...', 'success');
       setTimeout(() => {
-        window.location.href = '../student/index.html';
-      }, 400);
+        window.location.href = '../student/login.php';
+      }, 300);
     }
 
     document.addEventListener('DOMContentLoaded', () => {

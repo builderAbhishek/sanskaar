@@ -25,6 +25,67 @@ if (!function_exists('isValidDate')) {
     }
 }
 
+// Helper to auto-generate sequential school code: NP-01, NP-02, NP-03...
+if (!function_exists('generateNextSchoolCode')) {
+    function generateNextSchoolCode(PDO $pdo): string {
+        $stmt = $pdo->query("
+            SELECT school_code
+            FROM schools
+            WHERE school_code REGEXP '^NP-[0-9]+$'
+        ");
+        $codes = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+        $maxNumber = 0;
+        foreach ($codes as $code) {
+            if (preg_match('/^NP-(\d+)$/', (string)$code, $matches)) {
+                $num = (int)$matches[1];
+                if ($num > $maxNumber) {
+                    $maxNumber = $num;
+                }
+            }
+        }
+
+        $nextNumber = $maxNumber + 1;
+        return 'NP-' . str_pad((string)$nextNumber, 2, '0', STR_PAD_LEFT);
+    }
+}
+
+// Helper to generate manager employee_code like: NP01/MGR/01
+if (!function_exists('generateManagerEmployeeCode')) {
+    function generateManagerEmployeeCode(PDO $pdo, int $schoolId, string $schoolCode): string {
+        $cleanCode = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $schoolCode));
+        if ($cleanCode === '') {
+            $cleanCode = 'SCH' . $schoolId;
+        }
+
+        $prefix = $cleanCode . '/MGR/';
+        $maxSeq = 0;
+
+        try {
+            $stmt = $pdo->prepare("SELECT employee_code FROM managers WHERE school_id = ? AND employee_code LIKE ?");
+            $stmt->execute([$schoolId, $prefix . '%']);
+            foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $code) {
+                if (preg_match('/^' . preg_quote($prefix, '/') . '(\d+)$/', (string)$code, $m)) {
+                    $maxSeq = max($maxSeq, (int)$m[1]);
+                }
+            }
+        } catch (\Throwable $t) {}
+
+        try {
+            $stmt2 = $pdo->prepare("SELECT staff_code FROM staff_members WHERE school_id = ? AND staff_code LIKE ?");
+            $stmt2->execute([$schoolId, $prefix . '%']);
+            foreach ($stmt2->fetchAll(PDO::FETCH_COLUMN) as $code) {
+                if (preg_match('/^' . preg_quote($prefix, '/') . '(\d+)$/', (string)$code, $m)) {
+                    $maxSeq = max($maxSeq, (int)$m[1]);
+                }
+            }
+        } catch (\Throwable $t) {}
+
+        $nextSeq = str_pad((string)($maxSeq + 1), 2, '0', STR_PAD_LEFT);
+        return $prefix . $nextSeq;
+    }
+}
+
 // -----------------------------------------------------------------------------
 // POST Request Handlers: CRUD Operations for Schools
 // -----------------------------------------------------------------------------
@@ -40,7 +101,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
     // 1. ONBOARD / CREATE SCHOOL
     if ($action === 'create') {
-        $schoolCode = trim($_POST['school_code'] ?? '');
         $name = trim($_POST['name'] ?? '');
         $province = trim($_POST['province'] ?? '');
         $city = trim($_POST['city'] ?? '');
@@ -69,8 +129,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $planId = !empty($_POST['plan_id']) ? (int)$_POST['plan_id'] : null;
         $planTier = trim($_POST['plan_tier'] ?? '');
         $monthlyBillingNpr = max(0, (float)($_POST['monthly_billing_npr'] ?? 0));
-        $monthlyBilling = (isset($_POST['monthly_billing']) && $_POST['monthly_billing'] !== '') 
-            ? max(0, (float)$_POST['monthly_billing']) 
+        $monthlyBilling = (isset($_POST['monthly_billing']) && $_POST['monthly_billing'] !== '')
+            ? max(0, (float)$_POST['monthly_billing'])
             : $monthlyBillingNpr;
 
         // Dates
@@ -81,9 +141,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $validStatuses = ['Active', 'Suspended', 'Inactive', 'Prospect'];
         $status = in_array($_POST['status'] ?? '', $validStatuses, true) ? $_POST['status'] : 'Active';
 
+        // Always generate NP-01, NP-02, NP-03... on server side
+        $schoolCode = generateNextSchoolCode($pdo);
+
         // Validations
-        if ($schoolCode === '' || $name === '') {
-            admin_flash('error', 'School Code and School Name are mandatory required fields.');
+        if ($name === '') {
+            admin_flash('error', 'School Name is a mandatory required field.');
             admin_redirect('schools.php');
         }
 
@@ -97,14 +160,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
         if ($itEmail !== '' && !filter_var($itEmail, FILTER_VALIDATE_EMAIL)) {
             admin_flash('error', 'IT contact email format is invalid.');
-            admin_redirect('schools.php');
-        }
-
-        // Check Unique School Code
-        $codeCheck = $pdo->prepare("SELECT id FROM schools WHERE school_code = ? LIMIT 1");
-        $codeCheck->execute([$schoolCode]);
-        if ($codeCheck->fetch()) {
-            admin_flash('error', 'A school with code "' . htmlspecialchars($schoolCode) . '" already exists. Please use a unique EMIS/NEB code.');
             admin_redirect('schools.php');
         }
 
@@ -126,49 +181,72 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             }
         }
 
+        $managerName = !empty($contactPerson) ? $contactPerson : 'School Administrator';
+        $managerEmail = !empty($email) ? $email : ('admin@' . strtolower(preg_replace('/[^a-z0-9]/', '', $schoolCode)) . '.edu.np');
+
         try {
             $pdo->beginTransaction();
 
-            $stmt = $pdo->prepare("INSERT INTO schools (
-                school_code, name, province, city, address,
-                contact_person, phone, email,
-                finance_contact, finance_phone, finance_email,
-                it_contact, it_phone, it_email,
-                student_count, teacher_count,
-                plan_id, plan_tier, monthly_billing_npr, monthly_billing,
-                joined_date, renewal_date, status, created_at
-            ) VALUES (
-                ?, ?, ?, ?, ?,
-                ?, ?, ?,
-                ?, ?, ?,
-                ?, ?, ?,
-                ?, ?,
-                ?, ?, ?, ?,
-                ?, ?, ?, NOW()
-            )");
+            $inserted = false;
+            for ($attempt = 0; $attempt < 5; $attempt++) {
+                try {
+                    $stmt = $pdo->prepare("INSERT INTO schools (
+                        school_code, name, province, city, address,
+                        contact_person, phone, email,
+                        finance_contact, finance_phone, finance_email,
+                        it_contact, it_phone, it_email,
+                        student_count, teacher_count,
+                        plan_id, plan_tier, monthly_billing_npr, monthly_billing,
+                        joined_date, renewal_date, status, created_at
+                    ) VALUES (
+                        ?, ?, ?, ?, ?,
+                        ?, ?, ?,
+                        ?, ?, ?,
+                        ?, ?, ?,
+                        ?, ?,
+                        ?, ?, ?, ?,
+                        ?, ?, ?, NOW()
+                    )");
 
-            $stmt->execute([
-                $schoolCode, $name, $province, $city, $address,
-                $contactPerson, $phone, $email,
-                $financeContact, $financePhone, $financeEmail,
-                $itContact, $itPhone, $itEmail,
-                $studentCount, $teacherCount,
-                $planId, $planTier, $monthlyBillingNpr, $monthlyBilling,
-                $joinedDate, $renewalDate, $status
-            ]);
+                    $stmt->execute([
+                        $schoolCode, $name, $province, $city, $address,
+                        $contactPerson, $phone, $email,
+                        $financeContact, $financePhone, $financeEmail,
+                        $itContact, $itPhone, $itEmail,
+                        $studentCount, $teacherCount,
+                        $planId, $planTier, $monthlyBillingNpr, $monthlyBilling,
+                        $joinedDate, $renewalDate, $status
+                    ]);
+
+                    $inserted = true;
+                    break;
+                } catch (\PDOException $e) {
+                    $isDuplicate = ($e->getCode() == 23000) || (isset($e->errorInfo[1]) && $e->errorInfo[1] == 1062);
+                    if ($isDuplicate && $attempt < 4) {
+                        $schoolCode = generateNextSchoolCode($pdo);
+                        if ($email === '') {
+                            $managerEmail = 'admin@' . strtolower(preg_replace('/[^a-z0-9]/', '', $schoolCode)) . '.edu.np';
+                        }
+                        continue;
+                    }
+                    throw $e;
+                }
+            }
+
+            if (!$inserted) {
+                throw new RuntimeException('Unable to generate a unique school code after multiple attempts.');
+            }
 
             $newId = (int)$pdo->lastInsertId();
 
-            // Automatically provision initial School Manager account (DEF-004)
-            $managerName = !empty($contactPerson) ? $contactPerson : 'School Administrator';
-            $managerEmail = !empty($email) ? $email : ('admin@' . strtolower(preg_replace('/[^a-z0-9]/', '', $schoolCode)) . '.edu.np');
-            $staffCode = 'MGR-' . str_pad((string)$newId, 3, '0', STR_PAD_LEFT);
+            // Automatically provision initial School Manager account (e.g., NP01/MGR/01)
+            $staffCode = generateManagerEmployeeCode($pdo, $newId, $schoolCode);
 
-            // Generate strong unique initial password (DEF-003)
+            // Generate strong unique initial password
             $initialPassword = 'Mgr!' . bin2hex(random_bytes(4)) . '#' . rand(100, 999);
             $hash = password_hash($initialPassword, PASSWORD_DEFAULT);
 
-            // Insert initial School Manager into V2 managers table (and staff_members for legacy compatibility)
+            // Insert initial School Manager into V2 managers table
             $stmtManager = $pdo->prepare("
                 INSERT INTO managers (
                     school_id, employee_code, name, login_id, email, password_hash, phone,
@@ -212,7 +290,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             // Commit transaction atomically
             $pdo->commit();
 
-            admin_log($pdo, (int)$_SESSION['admin_id'], $newId, "Onboarded school: $name ($schoolCode) & provisioned School Manager ($managerEmail)", 'Schools', 'Success');
+            admin_log($pdo, (int)$_SESSION['admin_id'], $newId, "Onboarded school: $name ($schoolCode) & provisioned School Manager ($managerEmail / $staffCode)", 'Schools', 'Success');
 
             // Store one-time credential flash data for the Super Admin handover
             $_SESSION['new_school_credentials'] = [
@@ -225,13 +303,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 'login_url' => '../school/login.php'
             ];
 
-            admin_flash('success', "School '$name' onboarded successfully and School Manager administrator account provisioned!");
+            admin_flash('success', "School '$name' ($schoolCode) onboarded successfully and School Manager ($staffCode) account provisioned!");
         } catch (Exception $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
             if ($e instanceof \PDOException && ($e->getCode() == 23000 || (isset($e->errorInfo[1]) && $e->errorInfo[1] == 1062))) {
-                admin_flash('error', "Onboarding failed: A school with code '{$schoolCode}' or manager email '{$managerEmail}' already exists.");
+                admin_flash('error', "Onboarding failed: Duplicate record detected for school code '{$schoolCode}', manager email '{$managerEmail}', or employee code '{$staffCode}'.");
             } else {
                 admin_flash('error', 'Failed to onboard school and provision manager account: ' . $e->getMessage());
             }
@@ -285,8 +363,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $planId = !empty($_POST['plan_id']) ? (int)$_POST['plan_id'] : null;
         $planTier = trim($_POST['plan_tier'] ?? '');
         $monthlyBillingNpr = max(0, (float)($_POST['monthly_billing_npr'] ?? 0));
-        $monthlyBilling = (isset($_POST['monthly_billing']) && $_POST['monthly_billing'] !== '') 
-            ? max(0, (float)$_POST['monthly_billing']) 
+        $monthlyBilling = (isset($_POST['monthly_billing']) && $_POST['monthly_billing'] !== '')
+            ? max(0, (float)$_POST['monthly_billing'])
             : $monthlyBillingNpr;
 
         // Dates
@@ -448,7 +526,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $mgrLegacy = $mStmt2->fetch();
 
             $mgrEmail = !empty($mgrLegacy['email']) ? $mgrLegacy['email'] : (!empty($schoolRow['email']) ? $schoolRow['email'] : 'manager_' . strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $schoolRow['school_code'])) . '@sanskaar.io');
-            $mgrCode = !empty($mgrLegacy['staff_code']) ? $mgrLegacy['staff_code'] : ('MGR-' . str_pad((string)$schoolId, 3, '0', STR_PAD_LEFT));
+            $mgrCode = !empty($mgrLegacy['staff_code']) ? $mgrLegacy['staff_code'] : generateManagerEmployeeCode($pdo, $schoolId, $schoolRow['school_code']);
             $mgrName = !empty($mgrLegacy['name']) ? $mgrLegacy['name'] : 'School Manager';
             $initialHash = password_hash('TempPass@123', PASSWORD_DEFAULT);
 
@@ -504,6 +582,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         admin_redirect('schools.php');
     }
 }
+
+// Next auto-generated school code to display in the onboard form
+$nextSchoolCode = generateNextSchoolCode($pdo);
 
 // Fetch active subscription plans for dropdowns
 $plans = [];
@@ -633,6 +714,7 @@ $isFilterActive = ($search !== '' || $provinceFilter !== 'ALL' || $planFilter !=
 require_once 'includes/header.php';
 require_once 'includes/sidebar.php';
 ?>
+
 <!-- Main Viewport Area -->
 <div id="main-wrapper" class="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
 <?php require_once 'includes/topbar.php'; ?>
@@ -1046,7 +1128,12 @@ require_once 'includes/sidebar.php';
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label class="block font-semibold text-slate-700 mb-1">NEB / EMIS School Code <span class="text-rose-500">*</span></label>
-                  <input type="text" name="school_code" required placeholder="e.g. PVSS-31002" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#E8752F]">
+                  <input type="text"
+       name="school_code"
+       value="<?= htmlspecialchars($nextSchoolCode, ENT_QUOTES, 'UTF-8') ?>"
+       readonly
+       placeholder="NP-01"
+       class="w-full px-3 py-2 bg-slate-100 text-slate-700 font-semibold border border-slate-200 rounded-xl focus:outline-none focus:border-[#E8752F] cursor-not-allowed">
                 </div>
                 <div>
                   <label class="block font-semibold text-slate-700 mb-1">Institution Name <span class="text-rose-500">*</span></label>
@@ -1506,7 +1593,6 @@ function openEditSchoolModal(school) {
   const provSelect = document.getElementById('edit_province');
   if (provSelect) {
     provSelect.value = school.province || 'Bagmati Province';
-    // If not matched directly, try matching with/without Province suffix
     if (provSelect.selectedIndex === -1) {
       for (let i = 0; i < provSelect.options.length; i++) {
         if (provSelect.options[i].value.includes(school.province) || (school.province && school.province.includes(provSelect.options[i].value.split(' ')[0]))) {

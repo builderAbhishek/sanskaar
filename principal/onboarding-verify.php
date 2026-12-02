@@ -253,6 +253,5 @@ require_once 'includes/sidebar.php';
         </div>
       </form>
     </div>
-  </main>
-</div>
+  
 <?php require_once 'includes/footer.php'; ?>

@@ -110,7 +110,9 @@
   <script src="../assets/js/language.js"></script>
   <script src="../assets/js/toast.js"></script>
   <script>
+    let currentRole = 'school';
     function setRole(role) {
+      currentRole = role;
       document.querySelectorAll('.role-btn').forEach(b => {
         b.className = 'role-btn flex-1 py-1.5 rounded-xl hover:text-slate-900 transition-all text-center';
       });
@@ -125,17 +127,19 @@
 
     function handleLogin(e) {
       e.preventDefault();
-      SanskaarToast.show('Authenticating staff member...', 'info');
+      const target = ['principal', 'teacher', 'accountant'].includes(currentRole) ? `../${currentRole}/login.php` : '../school/login.php';
+      SanskaarToast.show('Redirecting to Staff Login...', 'info');
       setTimeout(() => {
-        window.location.href = '../school/index.html';
-      }, 500);
+        window.location.href = target;
+      }, 300);
     }
 
     function demoLogin() {
-      SanskaarToast.show('Logging into KVSS School ERP...', 'success');
+      const target = ['principal', 'teacher', 'accountant'].includes(currentRole) ? `../${currentRole}/login.php` : '../school/login.php';
+      SanskaarToast.show('Redirecting to Staff Login...', 'success');
       setTimeout(() => {
-        window.location.href = '../school/index.html';
-      }, 400);
+        window.location.href = target;
+      }, 300);
     }
 
     document.addEventListener('DOMContentLoaded', () => {

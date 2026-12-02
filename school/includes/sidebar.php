@@ -30,7 +30,7 @@ $schoolNav = [
     "titleKey" => "ACADEMICS",
     "items" => [
       [ "id" => "students", "label" => "Student Directory", "icon" => "graduation-cap", "href" => "students.php", "badge" => (string)$sb_students_count . "+" ],
-      [ "id" => "admissions", "label" => "Admissions Desk", "icon" => "user-plus", "href" => "admissions.php" ],
+    //   [ "id" => "admissions", "label" => "Admissions Desk", "icon" => "user-plus", "href" => "admissions.php" ],
       [ "id" => "classes", "label" => "Classes & Wings", "icon" => "layers", "href" => "classes.php" ],
       [ "id" => "sections", "label" => "Sections", "icon" => "grid", "href" => "sections.php" ],
       [ "id" => "subjects", "label" => "Subjects", "icon" => "book", "href" => "subjects.php" ],
@@ -53,7 +53,7 @@ $schoolNav = [
     "titleKey" => "FINANCE & FEES",
     "items" => [
       [ "id" => "fees", "label" => "Fee Ledger", "icon" => "credit-card", "href" => "fees.php" ],
-      [ "id" => "fee-collection", "label" => "Fee Collection POS", "icon" => "wallet", "href" => "fee-collection.php" ],
+    //   [ "id" => "fee-collection", "label" => "Fee Collection POS", "icon" => "wallet", "href" => "fee-collection.php" ],
       [ "id" => "fee-structure", "label" => "Fee Structure", "icon" => "list", "href" => "fee-structure.php" ],
       [ "id" => "fee-receipt", "label" => "Fee Tax Receipts", "icon" => "printer", "href" => "fee-receipt.php" ],
       [ "id" => "expenses", "label" => "School Expenses", "icon" => "arrow-up-right", "href" => "expenses.php" ],
@@ -91,8 +91,8 @@ $schoolNav = [
     "titleKey" => "COMMUNICATION",
     "items" => [
       [ "id" => "notices", "label" => "Notices Board", "icon" => "bell", "href" => "notices.php", "badge" => (string)$sb_notices_count . " New", "badgeColor" => "rose" ],
-      [ "id" => "circulars", "label" => "Circulars", "icon" => "mail", "href" => "circulars.php" ],
-      [ "id" => "notifications", "label" => "Sparrow SMS & Alerts", "icon" => "send", "href" => "notifications.php" ]
+    //   [ "id" => "circulars", "label" => "Circulars", "icon" => "mail", "href" => "circulars.php" ],
+    //   [ "id" => "notifications", "label" => "Sparrow SMS & Alerts", "icon" => "send", "href" => "notifications.php" ]
     ]
   ],
   [
@@ -103,19 +103,19 @@ $schoolNav = [
       [ "id" => "exam-analytics", "label" => "Exam Analytics", "icon" => "line-chart", "href" => "exam-analytics.php" ]
     ]
   ],
-  [
-    "titleKey" => "SMART & AI FEATURES",
-    "items" => [
-      [ "id" => "ai-insights", "label" => "AI Predictive Insights", "icon" => "sparkles", "href" => "ai-insights.php", "badge" => "AI", "badgeColor" => "orange" ],
-      [ "id" => "ai-question-paper", "label" => "AI Question Paper", "icon" => "file-question", "href" => "ai-question-paper.php" ],
-      [ "id" => "ai-worksheet", "label" => "AI Worksheets", "icon" => "file-text", "href" => "ai-worksheet.php" ],
-      [ "id" => "ai-study-assistant", "label" => "AI Study Assistant", "icon" => "bot", "href" => "ai-study-assistant.php" ]
-    ]
-  ],
+//   [
+//     "titleKey" => "SMART & AI FEATURES",
+//     "items" => [
+//       [ "id" => "ai-insights", "label" => "AI Predictive Insights", "icon" => "sparkles", "href" => "ai-insights.php", "badge" => "AI", "badgeColor" => "orange" ],
+//       [ "id" => "ai-question-paper", "label" => "AI Question Paper", "icon" => "file-question", "href" => "ai-question-paper.php" ],
+//       [ "id" => "ai-worksheet", "label" => "AI Worksheets", "icon" => "file-text", "href" => "ai-worksheet.php" ],
+//       [ "id" => "ai-study-assistant", "label" => "AI Study Assistant", "icon" => "bot", "href" => "ai-study-assistant.php" ]
+//     ]
+//   ],
   [
     "titleKey" => "ADMINISTRATION & SYSTEM",
     "items" => [
-      [ "id" => "automation", "label" => "Automation Rules", "icon" => "cpu", "href" => "automation.php" ],
+    //   [ "id" => "automation", "label" => "Automation Rules", "icon" => "cpu", "href" => "automation.php" ],
       [ "id" => "school-profile", "label" => "School 360 Profile", "icon" => "building", "href" => "school-profile.php" ],
       [ "id" => "academic-session", "label" => "Academic Session", "icon" => "calendar-days", "href" => "academic-session.php" ],
       [ "id" => "roles-permissions", "label" => "Roles & Permissions", "icon" => "lock", "href" => "roles-permissions.php" ],

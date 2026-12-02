@@ -4,19 +4,19 @@
 if (!defined('SANSKAAR_DB_LOADED')) {
     define('SANSKAAR_DB_LOADED', true);
 
-    $dbHost = getenv('SANSKAAR_DB_HOST') ?: '127.0.0.1';
-    $dbName = getenv('SANSKAAR_DB_NAME') ?: 'sanskaar_db';
-    $dbUser = getenv('SANSKAAR_DB_USER') ?: 'root';
+    $dbHost = getenv('SANSKAAR_DB_HOST') ?: 'localhost';
+    $dbName = getenv('SANSKAAR_DB_NAME') ?: 'u328317103_sanskaar';
+    $dbUser = getenv('SANSKAAR_DB_USER') ?: 'u328317103_sanskaar';
 
-    // Support configured password, default to 'Sanskaar@2026#Admin', and gracefully fall back to empty password for standard XAMPP
+    // Support configured password, default to 'SanskaarAdmin2083#', and gracefully fall back to empty password for standard XAMPP
     $envPass = getenv('SANSKAAR_DB_PASSWORD');
-    $configuredPass = ($envPass !== false && $envPass !== null && $envPass !== '') ? $envPass : 'Sanskaar@2026#Admin';
+    $configuredPass = ($envPass !== false && $envPass !== null && $envPass !== '') ? $envPass : 'Sanskaar@9554';
 
     $passwordsToTry = [$configuredPass];
     if ($configuredPass !== '') {
         $passwordsToTry[] = ''; // Also test empty password in case local MySQL has no root password
     } else {
-        $passwordsToTry[] = 'Sanskaar@2026#Admin';
+        $passwordsToTry[] = 'Sanskaar@9554';
     }
 
     $pdo = null;

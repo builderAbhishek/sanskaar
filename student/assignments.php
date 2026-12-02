@@ -134,12 +134,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 $assignments = [];
 try {
     $stmt = $pdo->prepare("
-        SELECT a.*, s.subject_name, s.subject_code, t.full_name as teacher_name,
-               sub.id as submission_id, sub.status as submission_status, sub.marks_obtained,
+        SELECT a.*, a.max_marks as total_marks,
+               sub.id as submission_id, COALESCE(sub.status, 'Pending') as submission_status, sub.marks_obtained,
                sub.feedback as teacher_feedback, sub.file_path, sub.submitted_at
         FROM assignments a
-        LEFT JOIN subjects s ON s.id = a.subject_id AND s.school_id = a.school_id
-        LEFT JOIN teachers t ON t.id = a.teacher_id AND t.school_id = a.school_id
         LEFT JOIN assignment_submissions sub ON sub.assignment_id = a.id AND sub.student_id = ? AND sub.school_id = a.school_id
         WHERE a.school_id = ? AND (a.class_id = ? OR a.class_id IS NULL OR a.class_id = 0)
         ORDER BY a.due_date DESC, a.id DESC
@@ -148,36 +146,6 @@ try {
     $assignments = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {
     $assignments = [];
-}
-
-// Fallback seed if no rows in DB
-if (empty($assignments)) {
-    $assignments = [
-        [
-            'id' => 1,
-            'title' => 'School Library Management System in Python & SQLite',
-            'subject_name' => 'Computer Science & AI',
-            'description' => 'Design a command-line and GUI database tool allowing librarians to register books, issue loans to students, and calculate overdue fines using Python sqlite3.',
-            'teacher_name' => 'Mr. Bikram Gurung',
-            'due_date' => date('Y-m-d', strtotime('+15 days')),
-            'total_marks' => 50,
-            'submission_status' => 'In Progress',
-            'marks_obtained' => null,
-            'teacher_feedback' => null
-        ],
-        [
-            'id' => 2,
-            'title' => 'Field Study: Chemical Pollution & Microplastics in Bagmati River',
-            'subject_name' => 'Science & Technology',
-            'description' => 'Water sample testing collected from Pashupati, Thapathali, and Chobhar gorges. Documented dissolved oxygen (DO), turbidity, and pH levels with photographic evidence.',
-            'teacher_name' => 'Prof. Dr. Ram Thapa',
-            'due_date' => date('Y-m-d', strtotime('-5 days')),
-            'total_marks' => 25,
-            'submission_status' => 'Graded',
-            'marks_obtained' => 24,
-            'teacher_feedback' => 'Remarkable field rigor, thorough methodology.'
-        ]
-    ];
 }
 
 $csrf_token = generate_csrf_token();

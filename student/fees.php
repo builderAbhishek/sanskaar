@@ -17,7 +17,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 $invoices = [];
 try {
     $stmt = $pdo->prepare("
-        SELECT * FROM fee_invoices 
+        SELECT id, invoice_no, COALESCE(quarter, quarter_term, invoice_no) as title,
+               total_amount, paid_amount, status, due_date, issue_date as created_at,
+               payment_date as paid_date, payment_mode as payment_method, receipt_no
+        FROM fee_invoices 
         WHERE school_id = ? AND student_id = ? 
         ORDER BY id DESC
     ");
@@ -25,64 +28,6 @@ try {
     $invoices = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {
     $invoices = [];
-}
-
-// Default fallback invoices if database has none
-if (empty($invoices)) {
-    $invoices = [
-        [
-            'id' => 101,
-            'invoice_no' => 'INV-2083-Q4-1001',
-            'title' => 'Quarter 4 Fee Invoice (Kartik – Poush 2083)',
-            'total_amount' => 22000,
-            'paid_amount' => 0,
-            'status' => 'Pending',
-            'due_date' => '2083-07-15',
-            'created_at' => date('Y-m-d', strtotime('-5 days')),
-            'paid_date' => null,
-            'payment_method' => null,
-            'receipt_no' => null
-        ],
-        [
-            'id' => 102,
-            'invoice_no' => 'INV-2083-Q3-0944',
-            'title' => 'Quarter 3 Fee Clearance',
-            'total_amount' => 22000,
-            'paid_amount' => 22000,
-            'status' => 'Paid',
-            'due_date' => '2083-04-30',
-            'created_at' => '2083-04-01',
-            'paid_date' => '2083-04-26',
-            'payment_method' => 'ConnectIPS',
-            'receipt_no' => 'REC-2083-4414'
-        ],
-        [
-            'id' => 103,
-            'invoice_no' => 'INV-2083-Q2-0512',
-            'title' => 'Quarter 2 Fee Clearance',
-            'total_amount' => 22000,
-            'paid_amount' => 22000,
-            'status' => 'Paid',
-            'due_date' => '2083-02-20',
-            'created_at' => '2083-02-01',
-            'paid_date' => '2083-02-15',
-            'payment_method' => 'eSewa',
-            'receipt_no' => 'REC-2083-2190'
-        ],
-        [
-            'id' => 104,
-            'invoice_no' => 'INV-2083-Q1-0104',
-            'title' => 'Quarter 1 & Session Admission',
-            'total_amount' => 22000,
-            'paid_amount' => 22000,
-            'status' => 'Paid',
-            'due_date' => '2083-01-10',
-            'created_at' => '2083-01-01',
-            'paid_date' => '2083-01-08',
-            'payment_method' => 'Khalti',
-            'receipt_no' => 'REC-2083-0104'
-        ]
-    ];
 }
 
 $total_annual = 0;

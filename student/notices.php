@@ -18,44 +18,6 @@ try {
     $notices = [];
 }
 
-// Fallback seed if DB has none
-if (empty($notices)) {
-    $notices = [
-        [
-            'id' => 1,
-            'title' => 'Schedule for First Terminal Examination & SEE Model Test 2083',
-            'category' => 'Academic / Examination',
-            'publish_date' => '2083-05-20',
-            'content' => 'The First Terminal Examination for Classes 1 to 12 commences on 28th Ashwin 2083. Class 10 candidates will appear for SEE mock blueprint papers under full National Examination Board protocol. Full marks: 75 Theory + 25 Practical. Admit cards are available in the student portal.',
-            'published_by' => 'Examination Controller'
-        ],
-        [
-            'id' => 2,
-            'title' => 'Inter-School Science, Robotics & AI Conclave \'Valley Innovate 2083\'',
-            'category' => 'Events & Innovation',
-            'publish_date' => '2083-05-10',
-            'content' => 'KVSS is proud to host 28 Valley schools for the Drone Simulator, Line Follower Robotics, and AI Innovation Arena on 12th Ashwin 2083. Students interested in entering technical prototypes should register with Mr. Bikram Gurung by 25th Bhadra.',
-            'published_by' => 'IT & Robotics Club'
-        ],
-        [
-            'id' => 3,
-            'title' => 'Quarter 2 Fee Settlement Notice & eSewa/Khalti Online Clearance',
-            'category' => 'Finance & Administration',
-            'publish_date' => '2083-05-15',
-            'content' => 'Parents who have pending fee dues for Quarter 2 are kindly requested to clear them before 30th Bhadra. Online payments via eSewa, Khalti, and ConnectIPS are available with instant digital receipt generation.',
-            'published_by' => 'Accounts Department'
-        ],
-        [
-            'id' => 4,
-            'title' => 'Dashain & Tihar Autumn Vacation Notification 2083',
-            'category' => 'Holiday Notification',
-            'publish_date' => '2083-05-05',
-            'content' => 'The school will remain closed for the auspicious festivals of Bada Dashain, Tihar, and Chhath from Ashwin 29 to Kartik 18, 2083. Regular classes resume on Kartik 19 (Sunday). Holiday homework has been dispatched.',
-            'published_by' => 'Office of the Principal'
-        ],
-    ];
-}
-
 $page_title = "Notice Board";
 $current_page = "notices";
 require_once __DIR__ . '/includes/header.php';

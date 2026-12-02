@@ -20,75 +20,36 @@ try {
     $active_exam = null;
 }
 
-$exam_title = htmlspecialchars($active_exam['exam_name'] ?? 'Class 10 Comprehensive Pre-Board Examination');
-$exam_start = !empty($active_exam['start_date']) ? date('d M Y', strtotime($active_exam['start_date'])) : '14 Magh 2083';
+$exam_title = htmlspecialchars($active_exam['name'] ?? 'No Active Examination Scheduled');
+$exam_start = !empty($active_exam['start_date']) ? htmlspecialchars($active_exam['start_date']) : 'TBA';
 
-// Pre-board routine schedule
-$exam_routine = [
-    [
-        'date' => '14 Magh 2083',
-        'day' => 'Wednesday',
-        'subject' => 'Compulsory English',
-        'code' => 'ENG-102',
-        'time' => '11:00 AM – 02:00 PM',
-        'scheme' => '75 TH + 25 PR',
-        'badge' => 'bg-blue-50 text-blue-700'
-    ],
-    [
-        'date' => '15 Magh 2083',
-        'day' => 'Thursday',
-        'subject' => 'अनिवार्य नेपाली (Compulsory Nepali)',
-        'code' => 'NEP-101',
-        'time' => '11:00 AM – 02:00 PM',
-        'scheme' => '75 TH + 25 PR',
-        'badge' => 'bg-blue-50 text-blue-700'
-    ],
-    [
-        'date' => '17 Magh 2083',
-        'day' => 'Saturday',
-        'subject' => 'Compulsory Mathematics',
-        'code' => 'MTH-103',
-        'time' => '11:00 AM – 02:00 PM',
-        'scheme' => '75 TH + 25 PR',
-        'badge' => 'bg-blue-50 text-blue-700'
-    ],
-    [
-        'date' => '18 Magh 2083',
-        'day' => 'Sunday',
-        'subject' => 'Science & Technology (विज्ञान)',
-        'code' => 'SCI-104',
-        'time' => '11:00 AM – 02:00 PM',
-        'scheme' => '75 TH + 25 PR',
-        'badge' => 'bg-blue-50 text-blue-700'
-    ],
-    [
-        'date' => '20 Magh 2083',
-        'day' => 'Tuesday',
-        'subject' => 'Social Studies & Human Values',
-        'code' => 'SOC-105',
-        'time' => '11:00 AM – 02:00 PM',
-        'scheme' => '75 TH + 25 PR',
-        'badge' => 'bg-blue-50 text-blue-700'
-    ],
-    [
-        'date' => '21 Magh 2083',
-        'day' => 'Wednesday',
-        'subject' => 'Optional I: Additional Mathematics',
-        'code' => 'OPM-106',
-        'time' => '11:00 AM – 02:00 PM',
-        'scheme' => '75 TH + 25 PR',
-        'badge' => 'bg-blue-50 text-blue-700'
-    ],
-    [
-        'date' => '23 Magh 2083',
-        'day' => 'Friday',
-        'subject' => 'Optional II: Computer Science & AI',
-        'code' => 'CSC-107',
-        'time' => '11:00 AM – 01:00 PM',
-        'scheme' => '50 TH + 50 PR',
-        'badge' => 'bg-purple-50 text-purple-700'
-    ],
-];
+// Fetch subjects for this student's class from DB
+$exam_routine = [];
+try {
+    $subStmt = $pdo->prepare("
+        SELECT id, subject_code, name, nepali_name, theory_full_marks, practical_full_marks, is_optional
+        FROM subjects
+        WHERE school_id = ? AND (? = 0 OR class_id = ?) AND status = 'Active'
+        ORDER BY numeric_order ASC, id ASC
+    ");
+    $subStmt->execute([$school_id, $class_id, $class_id]);
+    $subs = $subStmt->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($subs as $idx => $sub) {
+        $th = (int)($sub['theory_full_marks'] ?? 75);
+        $pr = (int)($sub['practical_full_marks'] ?? 25);
+        $exam_routine[] = [
+            'date' => $active_exam['start_date'] ?? 'TBA',
+            'day' => 'Paper #' . ($idx + 1),
+            'subject' => $sub['name'] . (!empty($sub['nepali_name']) ? ' (' . $sub['nepali_name'] . ')' : ''),
+            'code' => $sub['subject_code'] ?? 'SUB',
+            'time' => '11:00 AM – 02:00 PM',
+            'scheme' => "{$th} TH + {$pr} PR",
+            'badge' => !empty($sub['is_optional']) ? 'bg-purple-50 text-purple-700' : 'bg-blue-50 text-blue-700'
+        ];
+    }
+} catch (Exception $e) {
+    $exam_routine = [];
+}
 
 $page_title = "Examinations & Routines";
 $current_page = "exams";

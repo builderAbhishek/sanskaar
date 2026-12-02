@@ -1,8 +1,8 @@
 <?php
 // admin/onboarding-verify.php - Platform Administrator First-Time Profile Verification & Onboarding Completion
 define('SANSKAAR_ONBOARDING_VERIFY_PAGE', true);
-require_once __DIR__ . '/../config/auth_service.php';
-require_once __DIR__ . '/includes/db.php';
+require_once  './../config/auth_service.php';
+require_once './includes/db.php';
 
 admin_auth_check();
 
@@ -62,8 +62,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-require_once 'includes/header.php';
-require_once 'includes/sidebar.php';
+require_once './includes/header.php';
+require_once './includes/sidebar.php';
 ?>
 <div id="main-wrapper" class="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
   <?php require_once 'includes/topbar.php'; ?>
@@ -196,4 +196,4 @@ require_once 'includes/sidebar.php';
     </div>
   </main>
 </div>
-<?php require_once 'includes/footer.php'; ?>
+<?php require_once './includes/footer.php'; ?>

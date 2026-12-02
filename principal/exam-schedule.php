@@ -10,7 +10,7 @@ $pageTitle = 'Examination Routine';
 $breadcrumb = 'Examination';
 
 $selectedExamId = (int)($_GET['exam_id'] ?? 0);
-$selectedClassId = (int)($_GET['class_id'] ?? 13);
+$selectedClassId = (int)($_GET['class_id'] ?? 0);
 
 // Fetch active examinations
 $exams = [];
@@ -29,6 +29,9 @@ try {
     $cStmt = $pdo->prepare("SELECT id, name FROM classes WHERE school_id = ? ORDER BY numeric_order ASC");
     $cStmt->execute([$schoolId]);
     $classes = $cStmt->fetchAll();
+    if ($selectedClassId === 0 && !empty($classes)) {
+        $selectedClassId = (int)$classes[0]['id'];
+    }
 } catch (\Exception $e) {}
 
 // Fetch subjects for selected class

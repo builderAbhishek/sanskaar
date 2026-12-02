@@ -22,9 +22,8 @@ if (isset($_GET['msg']) && $_GET['msg'] === 'logged_out') {
     $info = "You have been securely signed out.";
 }
 
-$defaultSchoolCode = 'KVSS-27014';
-$schoolCode = trim($_POST['school_code'] ?? ($isDev ? $defaultSchoolCode : ''));
-$identifier = trim($_POST['identifier'] ?? ($isDev ? 'manager@kvss.edu.np' : ''));
+$schoolCode = strtoupper(trim($_POST['school_code'] ?? ''));
+$identifier = trim($_POST['identifier'] ?? '');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!sanskaar_verify_csrf()) {
@@ -34,23 +33,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($throttleErr) {
             $error = $throttleErr;
         } else {
-            // Optional Development 1-Click Demo Shortcut (Strictly Dev Only)
-            if ($isDev && isset($_POST['dev_demo_login'])) {
-                $_SESSION['staff_id'] = 1;
-                $_SESSION['staff_name'] = 'School Manager';
-                $_SESSION['staff_role'] = 'School_Manager';
-                $_SESSION['user_type'] = 'school_manager';
-                $_SESSION['user_id'] = 1;
-                $_SESSION['school_id'] = 1;
-                $_SESSION['school_code'] = 'KVSS-27014';
-                $_SESSION['school_name'] = 'Kathmandu Valley Secondary School';
-                $_SESSION['must_change_password'] = 0;
-                school_log($pdo, 1, 1, 'School Manager Session Authenticated (Dev Mode)', 'Authentication', 'SUCCESS');
-                sanskaar_throttle_reset('school_manager');
-                header("Location: index.php");
-                exit;
-            }
-
             $password = (string)($_POST['password'] ?? '');
 
             if ($schoolCode === '' || $identifier === '' || $password === '') {
@@ -62,10 +44,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($user) {
                         sanskaar_throttle_reset('school_manager');
                         sanskaar_v2_establish_session('School_Manager', $user);
+
+                        if (empty($_SESSION['school_id']) && !empty($user['school_id'])) {
+                            $_SESSION['school_id'] = (int)$user['school_id'];
+                        }
+                        if (empty($_SESSION['manager_id']) && !empty($user['id'])) {
+                            $_SESSION['manager_id'] = (int)$user['id'];
+                        }
+
                         sanskaar_v2_touch_login($pdo, 'School_Manager', (int)$user['id']);
 
                         if (function_exists('school_log')) {
-                            school_log($pdo, (int)$user['school_id'], (int)$user['id'], 'School Manager Login Successful', 'Authentication', 'SUCCESS');
+                            school_log($pdo, (int)($user['school_id'] ?? 0), (int)$user['id'], 'School Manager Login Successful', 'Authentication', 'SUCCESS');
                         }
 
                         if (!empty($_SESSION['must_change_password'])) {
@@ -156,14 +146,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       <?php if (!empty($info)): ?>
         <div class="p-3 bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-xs font-medium rounded-xl flex items-center gap-2.5">
           <i data-lucide="check-circle" class="w-4 h-4 shrink-0 text-emerald-400"></i>
-          <span><?php echo htmlspecialchars($info); ?></span>
+          <span><?php echo htmlspecialchars($info, ENT_QUOTES, 'UTF-8'); ?></span>
         </div>
       <?php endif; ?>
 
       <?php if (!empty($error)): ?>
         <div class="p-3.5 bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-medium rounded-xl flex items-center gap-2.5">
           <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 text-rose-400"></i>
-          <span><?php echo htmlspecialchars($error); ?></span>
+          <span><?php echo htmlspecialchars($error, ENT_QUOTES, 'UTF-8'); ?></span>
         </div>
       <?php endif; ?>
 
@@ -183,8 +173,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
               name="school_code" 
               id="school_code" 
               required 
-              placeholder="e.g. KVSS-27014" 
-              value="<?php echo htmlspecialchars($schoolCode); ?>" 
+              placeholder="e.g. NP-01" 
+              value="<?php echo htmlspecialchars($schoolCode, ENT_QUOTES, 'UTF-8'); ?>" 
               class="w-full pl-10 pr-4 py-2.5 bg-slate-800/80 border border-slate-700/80 rounded-xl text-xs sm:text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-[#E8752F]/40 focus:border-[#E8752F] transition-all uppercase"
             >
           </div>
@@ -203,8 +193,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
               id="identifier" 
               required 
               autocomplete="username"
-              placeholder="e.g. manager@kvss.edu.np or MGR-001" 
-              value="<?php echo htmlspecialchars($identifier); ?>" 
+              placeholder="e.g. manager@school.edu.np or MGR-001" 
+              value="<?php echo htmlspecialchars($identifier, ENT_QUOTES, 'UTF-8'); ?>" 
               class="w-full pl-10 pr-4 py-2.5 bg-slate-800/80 border border-slate-700/80 rounded-xl text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-[#E8752F]/40 focus:border-[#E8752F] transition-all"
             >
           </div>
@@ -231,7 +221,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
               required 
               autocomplete="current-password"
               placeholder="••••••••••••" 
-              value="<?php echo $isDev ? 'SanskaarKVSS2083' : ''; ?>"
               class="w-full pl-10 pr-11 py-2.5 bg-slate-800/80 border border-slate-700/80 rounded-xl text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-[#E8752F]/40 focus:border-[#E8752F] transition-all"
             >
             <button 
@@ -259,20 +248,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           </svg>
         </button>
       </form>
-
-      <?php if ($isDev): ?>
-        <!-- Development Test Quick-Fill (Strictly Hidden in Production) -->
-        <div class="pt-3 border-t border-slate-800">
-          <form method="POST" action="login.php">
-            <?php echo sanskaar_csrf_field(); ?>
-            <input type="hidden" name="dev_demo_login" value="1">
-            <button type="submit" class="w-full py-2 bg-slate-800/80 hover:bg-slate-800 text-slate-300 hover:text-white rounded-xl text-xs font-semibold border border-slate-700/60 transition-all flex items-center justify-center gap-2">
-              <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-400"></i>
-              <span>Dev Quick Sign-in (Localhost Only)</span>
-            </button>
-          </form>
-        </div>
-      <?php endif; ?>
 
     </div>
 

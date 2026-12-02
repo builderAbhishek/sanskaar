@@ -1,6 +1,6 @@
 <?php
 // principal/change-password.php - Principal Password Management
-require_once __DIR__ . '/../config/auth_service.php';
+require_once '../config/auth_service.php';
 require_once 'includes/db.php';
 principal_auth_check();
 
@@ -179,9 +179,7 @@ require_once 'includes/sidebar.php';
         </form>
       </div>
 
-    </div>
-  </main>
-</div>
+    
 <script>
 function togglePassword(btn) {
   const input = btn.previousElementSibling;
