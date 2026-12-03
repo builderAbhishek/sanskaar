@@ -52,7 +52,7 @@ $stmt->execute([$student['id'] ?? 0, $examId, $schoolId, $schoolId, $student['cl
 $marks = $stmt->fetchAll();
 
 // Fetch School Info
-$schStmt = $pdo->prepare("SELECT name, address, phone, neb_code FROM schools WHERE id = ? LIMIT 1");
+$schStmt = $pdo->prepare("SELECT name, address, phone, school_code FROM schools WHERE id = ? LIMIT 1");
 $schStmt->execute([$schoolId]);
 $schoolInfo = $schStmt->fetch() ?: [];
 

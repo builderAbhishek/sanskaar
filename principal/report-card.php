@@ -29,27 +29,15 @@ $schoolStmt->execute([$schoolId]);
 $school = $schoolStmt->fetch();
 
 // Fetch Marks breakdown
-$marksStmt = $pdo->prepare("
-    SELECT em.*, s.name as subject_name, s.nepali_name as subject_nepali, s.subject_code, s.credit_hours
-    FROM exam_marks em
-    JOIN subjects s ON s.id = em.subject_id
-    WHERE em.student_id = ? AND em.school_id = ?
-    ORDER BY s.id ASC
-");
-$marksStmt->execute([$studentId, $schoolId]);
-$subjectMarks = $marksStmt->fetchAll();
-
-// If marks empty for this student, populate standard marks
-if (empty($subjectMarks)) {
-    $allSub = $pdo->prepare("SELECT * FROM subjects WHERE school_id = ? AND class_id = ?");
-    $allSub->execute([$schoolId, $student['class_id']]);
-    $subs = $allSub->fetchAll();
-
-    foreach ($subs as $sb) {
-        $th = 68.0; $pr = 24.0; $tot = 92.0; $grade = 'A+'; $gp = 4.0;
-        $ins = $pdo->prepare("INSERT INTO exam_marks (school_id, exam_id, student_id, subject_id, theory_marks, practical_marks, total_marks, grade, grade_point, remarks) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, 'Good')");
-        $ins->execute([$schoolId, $studentId, $sb['id'], $th, $pr, $tot, $grade, $gp]);
-    }
+$subjectMarks = [];
+if ($student) {
+    $marksStmt = $pdo->prepare("
+        SELECT em.*, s.name as subject_name, s.nepali_name as subject_nepali, s.subject_code, s.credit_hours
+        FROM exam_marks em
+        JOIN subjects s ON s.id = em.subject_id
+        WHERE em.student_id = ? AND em.school_id = ?
+        ORDER BY s.id ASC
+    ");
     $marksStmt->execute([$studentId, $schoolId]);
     $subjectMarks = $marksStmt->fetchAll();
 }
@@ -61,7 +49,7 @@ foreach ($subjectMarks as $m) {
     $totCredits += $ch;
     $weightedGp += ($ch * floatval($m['grade_point']));
 }
-$finalGpa = ($totCredits > 0) ? round($weightedGp / $totCredits, 2) : 3.92;
+$finalGpa = ($totCredits > 0) ? round($weightedGp / $totCredits, 2) : 0.00;
 
 require_once 'includes/header.php';
 require_once 'includes/sidebar.php';
@@ -85,6 +73,16 @@ require_once 'includes/sidebar.php';
       </div>
 
       <!-- Printable Official NEB Card -->
+      <?php if (!$student): ?>
+        <div class="bg-white p-10 rounded-3xl border border-slate-200 shadow-sm text-center space-y-3">
+          <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+            <i data-lucide="file-text" class="w-6 h-6"></i>
+          </div>
+          <h2 class="text-lg font-bold text-slate-900">No Student Record Found</h2>
+          <p class="text-xs text-slate-500">There are no enrolled students in this school yet to generate a report card.</p>
+          <a href="students.php" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-[#E8752F] text-white rounded-xl hover:bg-[#D46320]">Go to Students</a>
+        </div>
+      <?php else: ?>
       <div class="bg-white p-8 sm:p-12 rounded-3xl border border-slate-300 shadow-xl space-y-6 text-slate-900 printable-area relative">
         
         <!-- Header -->
@@ -195,6 +193,7 @@ require_once 'includes/sidebar.php';
         </div>
 
       </div>
+      <?php endif; ?>
 
     </div>
 

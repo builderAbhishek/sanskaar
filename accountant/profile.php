@@ -230,8 +230,6 @@ require_once 'includes/sidebar.php';
                 Update & Verify Password
               </button>
             </div>
-              </button>
-            </div>
           </form>
         </div>
 

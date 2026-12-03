@@ -168,12 +168,12 @@ require_once __DIR__ . '/includes/topbar.php';
 
     <div class="p-8 overflow-y-auto space-y-6 text-slate-800 font-serif" id="cert-printable-area">
       <div class="border-8 border-double border-amber-600/40 p-8 rounded-2xl text-center space-y-5 bg-gradient-to-b from-amber-50/30 via-white to-amber-50/20 relative">
-        <div class="text-xs uppercase tracking-widest text-amber-700 font-bold font-sans">Kathmandu Valley Secondary School</div>
+        <div class="text-xs uppercase tracking-widest text-amber-700 font-bold font-sans"><?= htmlspecialchars($student['school_name'] ?? 'Sanskaar School') ?></div>
         <div class="text-2xl font-bold text-slate-900" id="modal-cert-title">Certificate of Academic Excellence</div>
-        <p class="text-xs text-slate-500 font-sans">Ward No. 4, Maharajgunj, Kathmandu, Nepal • NEB Code: 27014</p>
+        <p class="text-xs text-slate-500 font-sans">School Code: <?= htmlspecialchars($student['school_code'] ?? 'N/A') ?></p>
         
         <div class="py-4 text-sm leading-loose text-slate-700 font-sans max-w-lg mx-auto" id="modal-cert-body">
-          This is to certify that Master <strong class="text-slate-900 underline"><?= htmlspecialchars($student['full_name']) ?></strong>, son of Mr. <?= htmlspecialchars($student['father_name'] ?? 'Rajesh Shrestha') ?> and Mrs. <?= htmlspecialchars($student['mother_name'] ?? 'Anjali Shrestha') ?>, a bonafide student of <strong class="text-slate-900"><?= htmlspecialchars($student['class_name'] ?? 'Class 10') ?>-<?= htmlspecialchars($student['section_name'] ?? 'A') ?></strong> (Roll No: <?= htmlspecialchars($student['roll_no'] ?? '01') ?>, Reg ID: <?= htmlspecialchars($student['student_code'] ?? 'KVSS-2083-1001') ?>), has maintained distinction standards and moral discipline.
+          This is to certify that <strong class="text-slate-900 underline"><?= htmlspecialchars($student['full_name'] ?? $student['name'] ?? 'Student') ?></strong>, child of <strong><?= htmlspecialchars(($student['father_name'] ?? '') ?: 'Guardian') ?></strong> and <strong><?= htmlspecialchars(($student['mother_name'] ?? '') ?: 'Guardian') ?></strong>, a bonafide student of <strong class="text-slate-900"><?= htmlspecialchars($student['class_name'] ?? 'Class') ?>-<?= htmlspecialchars($student['section_name'] ?? 'A') ?></strong> (Roll No: <?= htmlspecialchars($student['roll_no'] ?? '01') ?>, Reg ID: <?= htmlspecialchars($student['student_code'] ?? 'N/A') ?>), has maintained distinction standards and moral discipline.
         </div>
 
         <div class="pt-8 flex items-end justify-between text-xs font-sans">

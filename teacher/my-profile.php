@@ -104,6 +104,22 @@ if (!$teacher) {
     $stmtLegacy->execute([$teacherId, $schoolId]);
     $teacher = $stmtLegacy->fetch();
 }
+if (!$teacher) {
+    $teacher = [
+        'id' => $teacherId,
+        'staff_code' => $_SESSION['staff_code'] ?? 'TCH-001',
+        'name' => $_SESSION['staff_name'] ?? 'Faculty Member',
+        'email' => $_SESSION['staff_email'] ?? '',
+        'phone' => '',
+        'designation' => 'Faculty Member',
+        'department' => 'Academics',
+        'qualification' => '',
+        'experience' => '0',
+        'salary' => 0,
+        'status' => 'Active',
+        'joining_date' => ''
+    ];
+}
 
 // Fetch Assigned Classes & Subjects
 $stmt = $pdo->prepare("

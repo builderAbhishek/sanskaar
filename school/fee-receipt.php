@@ -58,6 +58,16 @@ require_once 'includes/sidebar.php';
       </div>
 
       <!-- Printable Invoice Voucher Card -->
+      <?php if (!$inv): ?>
+        <div class="bg-white p-10 rounded-3xl border border-slate-200 shadow-sm text-center space-y-3">
+          <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+            <i data-lucide="receipt" class="w-6 h-6"></i>
+          </div>
+          <h2 class="text-lg font-bold text-slate-900">No Fee Receipt Found</h2>
+          <p class="text-xs text-slate-500">No fee invoices or payment receipts have been recorded for this school yet. Issue an invoice from the POS Counter first.</p>
+          <a href="fee-collection.php" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-[#E8752F] text-white rounded-xl hover:bg-[#D46320]">Go to POS Counter</a>
+        </div>
+      <?php else: ?>
       <div class="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm space-y-6 print:border-none print:shadow-none print:p-0">
         
         <!-- Header -->
@@ -172,6 +182,7 @@ require_once 'includes/sidebar.php';
         </div>
 
       </div>
+      <?php endif; ?>
 
     </div>
 <?php require_once 'includes/footer.php'; ?>

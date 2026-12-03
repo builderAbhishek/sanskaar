@@ -18,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         accountant_redirect('income.php');
     }
 
-    $sourceHead = sanitize_input($_POST['source_head'] ?? 'Prospectus & Form Sales');
+    $sourceHead = trim($_POST['source_head'] ?? 'Prospectus & Form Sales');
     $title = sanitize_input($_POST['title'] ?? '');
     $amount = (float)($_POST['amount'] ?? 0);
     $paymentMode = sanitize_input($_POST['payment_mode'] ?? 'Cash');

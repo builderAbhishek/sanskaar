@@ -75,8 +75,9 @@ foreach ($results_list as $row) {
     ];
 }
 
-$final_gpa = $total_credits > 0 ? round($total_credit_pts / $total_credits, 2) : 3.92;
-list($final_letter, , $final_classification) = get_cdc_grade(($grand_total / ($max_possible ?: 100)) * 100);
+$final_gpa = $total_credits > 0 ? round($total_credit_pts / $total_credits, 2) : 0.00;
+$has_results = !empty($processed_subjects);
+list($final_letter, , $final_classification) = $has_results ? get_cdc_grade(($grand_total / ($max_possible ?: 100)) * 100) : ['N/A', 0.0, 'No Results Published'];
 
 $page_title = "Terminal Results & Grade-Sheet";
 $current_page = "results";
@@ -124,7 +125,7 @@ require_once __DIR__ . '/includes/topbar.php';
         </div>
         <div>
           <div class="text-[11px] uppercase text-emerald-200 font-bold">Class Rank</div>
-          <div class="text-2xl font-black mt-1 text-amber-300">#1 Topper</div>
+          <div class="text-2xl font-black mt-1 text-amber-300"><?= $has_results ? 'Evaluated' : 'Pending' ?></div>
         </div>
       </div>
     </div>
@@ -135,7 +136,7 @@ require_once __DIR__ . '/includes/topbar.php';
     <div class="p-6 border-b border-slate-100 space-y-2">
       <div class="flex items-center justify-between">
         <h3 class="font-bold text-slate-900 text-lg">Curriculum Development Centre (CDC) Subject Performance</h3>
-        <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">All Subjects Passed (Theory ≥ 35%)</span>
+        <span class="px-3 py-1 rounded-full text-xs font-bold <?= $has_results ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600' ?>"><?= $has_results ? 'Terminal Marks Recorded' : 'Awaiting Marks Entry' ?></span>
       </div>
       <p class="text-xs text-slate-500">Grading System: 75 Marks Theory (TH) + 25 Marks Practical / Continuous Assessment (PR)</p>
     </div>

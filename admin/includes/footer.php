@@ -7,7 +7,7 @@
                 <span data-i18n="powered_by"><?php echo t('powered_by'); ?></span>
               </div>
               <div class="flex items-center gap-4">
-                <a href="../school/school-profile.html" class="hover:text-slate-600 transition-colors">Platform Administration</a>
+                <a href="../school/school-profile.php" class="hover:text-slate-600 transition-colors">Platform Administration</a>
               </div>
             </footer>
           </main>

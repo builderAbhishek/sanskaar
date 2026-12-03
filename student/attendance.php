@@ -72,8 +72,8 @@ foreach ($attendanceLogs as $log) {
     elseif ($log['status'] === 'Leave') $leaveCount++;
 }
 
-$calculatedRate = $totalRecorded > 0 ? round(($presentCount / $totalRecorded) * 100, 1) : (float)($student['attendance_rate'] ?? 96.8);
-$isNebEligible = ($calculatedRate >= 75.0);
+$calculatedRate = $totalRecorded > 0 ? round(($presentCount / $totalRecorded) * 100, 1) : 0.0;
+$isNebEligible = ($totalRecorded === 0) ? true : ($calculatedRate >= 75.0);
 
 // 3. Fetch Student's Leave Applications
 $stmt = $pdo->prepare("
@@ -83,6 +83,7 @@ $stmt = $pdo->prepare("
 ");
 $stmt->execute([$schoolId, $studentId]);
 $leaveHistory = $stmt->fetchAll();
+$approvedLeavesCount = count(array_filter($leaveHistory, fn($l) => ($l['status'] ?? '') === 'Approved'));
 
 require_once 'includes/header.php';
 require_once 'includes/sidebar.php';
@@ -119,17 +120,17 @@ require_once 'includes/topbar.php';
 
   <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
     <div class="text-[11px] font-semibold uppercase text-slate-400">Approved Leaves</div>
-    <div class="text-3xl font-black text-slate-800 mt-1"><?php echo count($leaveHistory); ?> <span class="text-xs font-normal text-slate-400">Requests</span></div>
+    <div class="text-3xl font-black text-slate-800 mt-1"><?php echo $approvedLeavesCount; ?> <span class="text-xs font-normal text-slate-400">Requests</span></div>
     <div class="text-xs text-slate-500 mt-1">Medical & emergency leaves</div>
   </div>
 
   <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
     <div class="text-[11px] font-semibold uppercase text-slate-400">NEB Eligibility Status</div>
-    <div class="text-lg font-bold <?php echo $isNebEligible ? 'text-emerald-600' : 'text-rose-600'; ?> mt-1 flex items-center gap-1.5">
-      <i data-lucide="<?php echo $isNebEligible ? 'check-circle' : 'alert-triangle'; ?>" class="w-5 h-5"></i> 
-      <span><?php echo $isNebEligible ? 'Eligible for SEE' : 'At Risk (< 75%)'; ?></span>
+    <div class="text-lg font-bold <?php echo $totalRecorded === 0 ? 'text-slate-500' : ($isNebEligible ? 'text-emerald-600' : 'text-rose-600'); ?> mt-1 flex items-center gap-1.5">
+      <i data-lucide="<?php echo $totalRecorded === 0 ? 'clock' : ($isNebEligible ? 'check-circle' : 'alert-triangle'); ?>" class="w-5 h-5"></i> 
+      <span><?php echo $totalRecorded === 0 ? 'No Records Yet' : ($isNebEligible ? 'Eligible for SEE' : 'At Risk (< 75%)'); ?></span>
     </div>
-    <div class="text-xs text-slate-400 mt-1"><?php echo $isNebEligible ? '+'.number_format($calculatedRate - 75, 1).'% above required minimum' : 'Contact Administration'; ?></div>
+    <div class="text-xs text-slate-400 mt-1"><?php echo $totalRecorded === 0 ? 'Awaiting roll call logs' : ($isNebEligible ? '+'.number_format($calculatedRate - 75, 1).'% above required minimum' : 'Contact Administration'); ?></div>
   </div>
 </div>
 

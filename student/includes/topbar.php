@@ -2,10 +2,22 @@
 // student/includes/topbar.php - Student Sticky Topbar & Wrapper
 $pageTitle = isset($pageTitle) ? $pageTitle : 'Student Dashboard';
 $breadcrumb = isset($breadcrumb) ? $breadcrumb : 'Student';
-$userName = $_SESSION['student_name'] ?? 'Aarav Shrestha';
-$userCode = $_SESSION['student_code'] ?? 'KVSS-2083-001';
-$userAvatar = $_SESSION['student_photo'] ?? 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&auto=format&fit=crop&q=80';
-$userClass = $_SESSION['student_class_name'] ?? 'Class 10 (SEE)';
+$userName = $_SESSION['student_name'] ?? 'Student';
+$userCode = $_SESSION['student_code'] ?? 'STU-001';
+$rawAvatar = $_SESSION['student_photo'] ?? '';
+if (!empty($rawAvatar) && strpos($rawAvatar, 'http') !== 0) {
+    $relPath = ltrim($rawAvatar, '/');
+    if (file_exists(__DIR__ . '/../../' . $relPath)) {
+        $userAvatar = '../' . $relPath;
+    } elseif (file_exists(__DIR__ . '/../' . $relPath)) {
+        $userAvatar = $relPath;
+    } else {
+        $userAvatar = '';
+    }
+} else {
+    $userAvatar = $rawAvatar;
+}
+$userClass = $_SESSION['student_class_name'] ?? 'Class';
 $rootPrefix = '../';
 $activeLang = function_exists('get_current_lang') ? get_current_lang() : 'en';
 ?>
@@ -212,7 +224,13 @@ $activeLang = function_exists('get_current_lang') ? get_current_lang() : 'en';
           onclick="Sanskaar.toggleUserMenu()"
           class="flex items-center gap-2 p-1 rounded-xl hover:bg-slate-100 transition-colors"
         >
-          <img src="<?php echo htmlspecialchars($userAvatar); ?>" alt="User" class="w-8 h-8 rounded-full object-cover ring-2 ring-slate-200">
+          <?php if (!empty($userAvatar)): ?>
+            <img src="<?php echo htmlspecialchars($userAvatar); ?>" alt="User" class="w-8 h-8 rounded-full object-cover ring-2 ring-slate-200">
+          <?php else: ?>
+            <div class="w-8 h-8 rounded-full bg-orange-100 text-[#E8752F] font-bold text-xs flex items-center justify-center ring-2 ring-slate-200">
+              <?php echo mb_strtoupper(mb_substr($userName ?: 'S', 0, 1, 'UTF-8'), 'UTF-8'); ?>
+            </div>
+          <?php endif; ?>
           <div class="hidden md:block text-left">
             <div class="text-xs font-bold text-slate-800 leading-tight"><?php echo htmlspecialchars($userName); ?></div>
             <div class="text-[10px] font-medium text-slate-400"><?php echo htmlspecialchars($userClass); ?></div>

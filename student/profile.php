@@ -98,8 +98,8 @@ require_once 'includes/topbar.php';
   <div class="flex flex-col md:flex-row items-start md:items-center gap-6">
     <div class="relative group">
       <img 
-        src="<?php echo htmlspecialchars($student['photo'] ?: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=160'); ?>" 
-        alt="<?php echo htmlspecialchars($student['name']); ?>" 
+        src="<?php echo htmlspecialchars(($student['photo'] ?? '') ?: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=160'); ?>" 
+        alt="<?php echo htmlspecialchars((string)($student['name'] ?? 'Student')); ?>" 
         class="w-28 h-28 rounded-2xl object-cover border-4 border-white shadow-md ring-2 ring-orange-100"
       >
       <span class="absolute -bottom-2 -right-2 bg-emerald-500 text-white p-1.5 rounded-xl border-2 border-white shadow-sm" title="Active">
@@ -109,22 +109,22 @@ require_once 'includes/topbar.php';
 
     <div class="flex-1 space-y-2">
       <div class="flex flex-wrap items-center gap-3">
-        <h2 class="text-2xl font-bold text-slate-900"><?php echo htmlspecialchars($student['name']); ?></h2>
+        <h2 class="text-2xl font-bold text-slate-900"><?php echo htmlspecialchars((string)($student['name'] ?? 'Student')); ?></h2>
         <?php if (!empty($student['nepali_name'])): ?>
-          <span class="text-lg font-semibold text-slate-500">(<?php echo htmlspecialchars($student['nepali_name']); ?>)</span>
+          <span class="text-lg font-semibold text-slate-500">(<?php echo htmlspecialchars((string)$student['nepali_name']); ?>)</span>
         <?php endif; ?>
         <span class="px-3 py-1 rounded-full text-xs font-bold bg-[#E8752F]/10 text-[#E8752F]">
-          <?php echo htmlspecialchars($student['class_full_name'] ?? $student['class_name']); ?> - <?php echo htmlspecialchars($student['section_name'] ?? 'A'); ?>
+          <?php echo htmlspecialchars((string)($student['class_full_name'] ?? $student['class_name'] ?? 'Class')); ?> - <?php echo htmlspecialchars((string)($student['section_name'] ?? 'A')); ?>
         </span>
-        <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">Roll No: <?php echo htmlspecialchars($student['roll_no']); ?></span>
+        <span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">Roll No: <?php echo htmlspecialchars((string)($student['roll_no'] ?? '01')); ?></span>
       </div>
       <p class="text-xs sm:text-sm text-slate-500">
-        Kathmandu Valley Secondary School • Admission ID: <strong class="text-slate-700"><?php echo htmlspecialchars($student['admission_no']); ?></strong> • NEB Symbol: <strong class="text-slate-700"><?php echo htmlspecialchars($student['neb_symbol_no'] ?? '27014001A'); ?></strong>
+        <?php echo htmlspecialchars((string)($student['school_name'] ?? 'School')); ?> • Admission ID: <strong class="text-slate-700"><?php echo htmlspecialchars((string)($student['admission_no'] ?? $student['student_code'] ?? 'N/A')); ?></strong> • NEB Symbol: <strong class="text-slate-700"><?php echo htmlspecialchars((string)($student['neb_symbol_no'] ?? 'N/A')); ?></strong>
       </p>
       <div class="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-600 pt-1">
-        <span class="flex items-center gap-1.5"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-[#E8752F]"></i> <?php echo htmlspecialchars($student['address']); ?></span>
-        <span class="flex items-center gap-1.5"><i data-lucide="droplet" class="w-3.5 h-3.5 text-rose-500"></i> Blood Group: <?php echo htmlspecialchars($student['blood_group'] ?? 'B+'); ?></span>
-        <span class="flex items-center gap-1.5"><i data-lucide="shield" class="w-3.5 h-3.5 text-amber-500"></i> <?php echo htmlspecialchars($student['house'] ?? 'Sagarmatha'); ?> House</span>
+        <span class="flex items-center gap-1.5"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-[#E8752F]"></i> <?php echo htmlspecialchars((string)($student['address'] ?? 'N/A')); ?></span>
+        <span class="flex items-center gap-1.5"><i data-lucide="droplet" class="w-3.5 h-3.5 text-rose-500"></i> Blood Group: <?php echo htmlspecialchars((string)($student['blood_group'] ?? 'N/A')); ?></span>
+        <span class="flex items-center gap-1.5"><i data-lucide="shield" class="w-3.5 h-3.5 text-amber-500"></i> <?php echo htmlspecialchars((string)($student['house'] ?? 'N/A')); ?> House</span>
       </div>
     </div>
   </div>
@@ -146,27 +146,27 @@ require_once 'includes/topbar.php';
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
         <div class="p-3 rounded-xl bg-slate-50">
           <span class="text-[10px] text-slate-400 uppercase font-semibold block">Full Name in Nepali</span>
-          <span class="font-bold text-slate-800 text-sm"><?php echo htmlspecialchars($student['nepali_name'] ?: $student['name']); ?></span>
+          <span class="font-bold text-slate-800 text-sm"><?php echo htmlspecialchars((string)(($student['nepali_name'] ?? '') ?: ($student['name'] ?? 'N/A'))); ?></span>
         </div>
         <div class="p-3 rounded-xl bg-slate-50">
           <span class="text-[10px] text-slate-400 uppercase font-semibold block">Date of Birth (B.S. & A.D.)</span>
-          <span class="font-bold text-slate-800 text-sm"><?php echo htmlspecialchars($student['dob_bs']); ?> (<?php echo htmlspecialchars($student['dob_ad']); ?>)</span>
+          <span class="font-bold text-slate-800 text-sm"><?php echo htmlspecialchars((string)($student['dob_bs'] ?? 'N/A')); ?> (<?php echo htmlspecialchars((string)($student['dob_ad'] ?? 'N/A')); ?>)</span>
         </div>
         <div class="p-3 rounded-xl bg-slate-50">
           <span class="text-[10px] text-slate-400 uppercase font-semibold block">Gender & Nationality</span>
-          <span class="font-bold text-slate-800 text-sm"><?php echo htmlspecialchars($student['gender']); ?> • Nepali</span>
+          <span class="font-bold text-slate-800 text-sm"><?php echo htmlspecialchars((string)($student['gender'] ?? 'N/A')); ?> • <?php echo htmlspecialchars((string)($student['nationality'] ?? 'Nepali')); ?></span>
         </div>
         <div class="p-3 rounded-xl bg-slate-50">
           <span class="text-[10px] text-slate-400 uppercase font-semibold block">Student Code</span>
-          <span class="font-mono font-bold text-slate-800 text-sm"><?php echo htmlspecialchars($student['student_code']); ?></span>
+          <span class="font-mono font-bold text-slate-800 text-sm"><?php echo htmlspecialchars((string)($student['student_code'] ?? 'N/A')); ?></span>
         </div>
         <div class="p-3 rounded-xl bg-slate-50">
           <span class="text-[10px] text-slate-400 uppercase font-semibold block">Transportation Route</span>
-          <span class="font-bold text-slate-800 text-sm"><?php echo htmlspecialchars($student['transport_route'] ?? 'Self / Walk'); ?></span>
+          <span class="font-bold text-slate-800 text-sm"><?php echo htmlspecialchars((string)($student['transport_route'] ?? 'Self / Walk')); ?></span>
         </div>
         <div class="p-3 rounded-xl bg-slate-50">
           <span class="text-[10px] text-slate-400 uppercase font-semibold block">Registered Student Email</span>
-          <span class="font-bold text-slate-800 text-sm"><?php echo htmlspecialchars($student['email']); ?></span>
+          <span class="font-bold text-slate-800 text-sm"><?php echo htmlspecialchars((string)($student['email'] ?? 'N/A')); ?></span>
         </div>
       </div>
     </div>
@@ -221,17 +221,17 @@ require_once 'includes/topbar.php';
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label class="block font-bold text-slate-700 mb-1">Parent Mobile Phone (For Sparrow SMS Alerts)</label>
-            <input type="text" name="parent_phone" value="<?php echo htmlspecialchars($student['parent_phone']); ?>" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#E8752F]">
+            <input type="text" name="parent_phone" value="<?php echo htmlspecialchars((string)($student['parent_phone'] ?? '')); ?>" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#E8752F]">
           </div>
           <div>
             <label class="block font-bold text-slate-700 mb-1">Student / Notification Email</label>
-            <input type="email" name="email" value="<?php echo htmlspecialchars($student['email']); ?>" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#E8752F]">
+            <input type="email" name="email" value="<?php echo htmlspecialchars((string)($student['email'] ?? '')); ?>" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#E8752F]">
           </div>
         </div>
 
         <div>
           <label class="block font-bold text-slate-700 mb-1">Permanent / Residential Address</label>
-          <input type="text" name="address" value="<?php echo htmlspecialchars($student['address']); ?>" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#E8752F]">
+          <input type="text" name="address" value="<?php echo htmlspecialchars((string)($student['address'] ?? '')); ?>" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#E8752F]">
         </div>
 
         <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#E8752F] hover:bg-[#D46320] text-white font-bold transition-colors shadow-2xs">

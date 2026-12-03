@@ -254,7 +254,7 @@ require_once 'includes/sidebar.php';
                 </div>
                 <div class="flex justify-between">
                   <span class="text-slate-400">Attendance:</span>
-                  <span class="font-bold text-emerald-600"><?php echo htmlspecialchars($tch['attendance_rate']); ?></span>
+                  <span class="font-bold text-emerald-600"><?php echo htmlspecialchars((string)($tch['attendance_rate'] ?? 'N/A')); ?></span>
                 </div>
                 <?php if (!empty($tch['salary']) && (float)$tch['salary'] > 0): ?>
                 <div class="flex justify-between">

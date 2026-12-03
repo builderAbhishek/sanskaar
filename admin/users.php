@@ -593,7 +593,7 @@ require_once 'includes/sidebar.php';
                   <td class="py-3 px-4">
                     <div class="flex items-center gap-2.5">
                       <div class="w-8 h-8 rounded-full bg-[#E8752F]/10 text-[#E8752F] flex items-center justify-center font-black text-xs shrink-0">
-                        <?php echo strtoupper(substr($u['name'] ?: 'U', 0, 1)); ?>
+                        <?php echo mb_strtoupper(mb_substr($u['name'] ?: 'U', 0, 1, 'UTF-8'), 'UTF-8'); ?>
                       </div>
                       <div class="min-w-0">
                         <div class="font-bold text-slate-900 truncate flex items-center gap-1.5">
